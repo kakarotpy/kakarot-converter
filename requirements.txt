@@ -1,0 +1,9 @@
+Flask>=3.1
+Pillow>=11
+pypdf>=6
+python-docx>=1.1
+PyYAML>=6
+reportlab>=4
+openpyxl>=3
+odfpy>=1.4
+markdown>=3

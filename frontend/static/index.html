@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="small" data-buttons="solid" data-motion="quiet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="description" content="KAKAROT CONVERTER is a private, open-source workspace for converting and processing files.">
+<meta name="theme-color" content="#f4f5f7">
+<title>KAKAROT CONVERTER — file processing, kept clear</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap nav-wrap">
+    <a class="brand" href="#top" aria-label="Kakarot Converter home"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a>
+    <nav aria-label="Primary navigation">
+      <a href="/tools">Tools</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a>
+    </nav>
+    <div class="nav-actions"><button class="icon-button" id="theme-toggle" aria-label="Switch theme"><i class="fa-solid fa-moon"></i></button><a class="button button-dark compact" href="#workspace">Start converting <i class="fa-solid fa-arrow-right"></i></a></div>
+  </div>
+</header>
+<main id="main">
+<section class="hero wrap" id="top" data-enter>
+  <div class="hero-copy">
+    <p class="eyebrow"><span class="status-dot"></span> Open-source file processing</p>
+    <h1>Move files forward.<br><em>Keep control.</em></h1>
+    <p class="hero-lede">A focused conversion workspace for documents, images, data and archives. Built to run on your infrastructure, with clear limits and no account required.</p>
+    <div class="hero-actions"><a class="button button-dark" href="#workspace">Open workspace <i class="fa-solid fa-arrow-up-right-from-square"></i></a><a class="text-link" href="/tools">Explore tools <i class="fa-solid fa-arrow-down"></i></a></div>
+    <div class="hero-facts"><span><strong>250 MB</strong> configurable upload ceiling</span><span><strong>1 hour</strong> default retention</span><span><strong>0</strong> third-party file transfers</span></div>
+  </div>
+  <div class="hero-visual" aria-hidden="true"><div class="signal-card"><div class="signal-top"><span>PROCESSING GRAPH</span><span class="live"><i class="fa-solid fa-circle"></i> LIVE</span></div><div class="graph"><div class="graph-line line-a"></div><div class="graph-line line-b"></div><div class="graph-line line-c"></div><div class="graph-node node-a">IN</div><div class="graph-node node-b">CORE</div><div class="graph-node node-c">OUT</div></div><div class="signal-bottom"><span>LOCAL WORKER</span><span>SECURE TEMP SPACE</span></div></div></div>
+</section>
+<section class="workspace-section" id="workspace">
+  <div class="wrap workspace-grid">
+    <div class="section-intro"><p class="eyebrow">01 / Workspace</p><h2>Your next conversion starts here.</h2><p>Select a tool, add one or more files, and follow the job from queued to download. The interface only shows settings relevant to the operation you choose.</p><div class="engine-note"><i class="fa-solid fa-shield-halved"></i><span>Files are held in randomized temporary storage and removed after the job or retention window.</span></div></div>
+    <div class="workspace-card">
+      <div class="workspace-tabs"><button class="tab active" data-view="convert">Convert a file</button><button class="tab" data-view="tools">Browse tools</button></div>
+      <div id="convert-view">
+        <div class="field"><label for="tool-select">Conversion tool</label><select id="tool-select"></select></div>
+        <div class="drop-zone" id="drop-zone" tabindex="0"><input type="file" id="file-input" multiple hidden><i class="fa-solid fa-cloud-arrow-up"></i><strong>Drop files here</strong><span>or <button class="inline-button" id="choose-files" type="button">choose from device</button></span><small id="file-hint">Multiple files are supported where the tool allows it.</small></div>
+        <div id="file-list" class="file-list" hidden></div>
+        <div id="options" class="options"></div>
+        <div class="convert-row"><button class="button button-dark" id="convert-button" disabled>Convert files <i class="fa-solid fa-arrow-right"></i></button><span id="job-message" role="status"></span></div>
+        <div class="progress-wrap" id="progress-wrap" hidden><div class="progress-label"><span id="progress-status">Queued</span><span id="progress-percent">0%</span></div><div class="progress-track"><div id="progress-bar"></div></div><a id="download-link" class="button button-accent" hidden>Download result <i class="fa-solid fa-download"></i></a><button id="cancel-button" class="text-link" hidden>Cancel job</button></div>
+      </div>
+      <div id="tools-view" hidden><div class="tool-search"><i class="fa-solid fa-magnifying-glass"></i><input id="tool-search" placeholder="Search tools" aria-label="Search tools"></div><div id="tool-list" class="tool-list"></div></div>
+    </div>
+  </div>
+</section>
+<section class="tools-section" id="tools"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">02 / Directory</p><h2>Tools with a clear job.</h2></div><p>Every tool maps to a real backend operation. Optional engines are marked so you know what a deployment supports.</p></div><div id="directory-grid" class="directory-grid"></div></div></section>
+<section class="privacy-section" id="privacy"><div class="wrap privacy-grid"><div><p class="eyebrow">03 / Privacy by construction</p><h2>Your files have a short stay.</h2></div><div class="privacy-points"><div><span class="point-number">01</span><div><h3>Temporary by default</h3><p>Each upload gets a random identifier. Source files are removed after processing; completed outputs follow the configured retention period.</p></div></div><div><span class="point-number">02</span><div><h3>Validation at the edge</h3><p>Size, filename, signature and conversion operation are checked before work enters the queue. Paths never come from user input.</p></div></div><div><span class="point-number">03</span><div><h3>Run it yourself</h3><p>The project is open source and ships with local development and container deployment files. No registration or external file service is required.</p></div></div></div></div></section>
+<section class="docs-section" id="docs"><div class="wrap docs-grid"><div><p class="eyebrow">04 / Documentation</p><h2>Made to be operated.</h2><p>Start locally with Python, configure storage limits through environment variables, or run the production container behind HTTPS.</p><a class="text-link" href="/docs/README.md">Read the documentation <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div><div class="code-card"><div class="code-bar"><span></span><span></span><span></span><b>quick start</b></div><pre><code>python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python run.py</code></pre></div></div></section>
+<section class="faq-section"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">05 / FAQ</p><h2>Useful answers, upfront.</h2></div></div><div class="faq-grid"><details><summary>Do I need an account?<i class="fa-solid fa-plus"></i></summary><p>No. Basic conversion jobs use a random job capability and do not require registration.</p></details><details><summary>Where are files processed?<i class="fa-solid fa-plus"></i></summary><p>On the server where this application runs. The default implementation uses local temporary storage.</p></details><details><summary>Why is a tool unavailable?<i class="fa-solid fa-plus"></i></summary><p>Some document and media operations rely on optional system engines such as LibreOffice or FFmpeg. The API reports their availability.</p></details></div></div></section>
+</main>
+<footer class="site-footer"><div class="wrap footer-grid"><div><a class="brand" href="#top"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a><p>Clear file processing for independent teams.</p></div><div><span class="footer-label">Project</span><a href="/README.md">README</a><a href="/CONTRIBUTING.md">Contribute</a><a href="/SECURITY.md">Security</a></div><div><span class="footer-label">API</span><a href="/api/v1/tools">Tools endpoint</a><a href="/api/v1/health">Health check</a><a href="/api/v1/version">Version</a></div></div><div class="wrap footer-bottom"><span>© 2026 KAKAROT CONVERTER</span><span>Apache License 2.0</span></div></footer>
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
