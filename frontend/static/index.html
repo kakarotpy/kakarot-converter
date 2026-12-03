@@ -20,7 +20,7 @@
   <div class="wrap nav-wrap">
     <a class="brand" href="#top" aria-label="Kakarot Converter home"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a>
     <nav aria-label="Primary navigation">
-      <a href="/tools">Tools</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a>
+      <a href="/tools">Tools</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a>
     </nav>
     <div class="nav-actions"><button class="icon-button" id="theme-toggle" aria-label="Switch theme"><i class="fa-solid fa-moon"></i></button><a class="button button-dark compact" href="#workspace">Start converting <i class="fa-solid fa-arrow-right"></i></a></div>
   </div>
@@ -53,14 +53,8 @@
     </div>
   </div>
 </section>
-<section class="tools-section" id="tools"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">02 / Directory</p><h2>Tools with a clear job.</h2></div><p>Every tool maps to a real backend operation. Optional engines are marked so you know what a deployment supports.</p></div><div id="directory-grid" class="directory-grid"></div></div></section>
-<section class="privacy-section" id="privacy"><div class="wrap privacy-grid"><div><p class="eyebrow">03 / Privacy by construction</p><h2>Your files have a short stay.</h2></div><div class="privacy-points"><div><span class="point-number">01</span><div><h3>Temporary by default</h3><p>Each upload gets a random identifier. Source files are removed after processing; completed outputs follow the configured retention period.</p></div></div><div><span class="point-number">02</span><div><h3>Validation at the edge</h3><p>Size, filename, signature and conversion operation are checked before work enters the queue. Paths never come from user input.</p></div></div><div><span class="point-number">03</span><div><h3>Run it yourself</h3><p>The project is open source and ships with local development and container deployment files. No registration or external file service is required.</p></div></div></div></div></section>
-<section class="docs-section" id="docs"><div class="wrap docs-grid"><div><p class="eyebrow">04 / Documentation</p><h2>Made to be operated.</h2><p>Start locally with Python, configure storage limits through environment variables, or run the production container behind HTTPS.</p><a class="text-link" href="/docs/README.md">Read the documentation <i class="fa-solid fa-arrow-up-right-from-square"></i></a></div><div class="code-card"><div class="code-bar"><span></span><span></span><span></span><b>quick start</b></div><pre><code>python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-python run.py</code></pre></div></div></section>
-<section class="faq-section"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">05 / FAQ</p><h2>Useful answers, upfront.</h2></div></div><div class="faq-grid"><details><summary>Do I need an account?<i class="fa-solid fa-plus"></i></summary><p>No. Basic conversion jobs use a random job capability and do not require registration.</p></details><details><summary>Where are files processed?<i class="fa-solid fa-plus"></i></summary><p>On the server where this application runs. The default implementation uses local temporary storage.</p></details><details><summary>Why is a tool unavailable?<i class="fa-solid fa-plus"></i></summary><p>Some document and media operations rely on optional system engines such as LibreOffice or FFmpeg. The API reports their availability.</p></details></div></div></section>
 </main>
+
 <footer class="site-footer"><div class="wrap footer-grid"><div><a class="brand" href="#top"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a><p>Clear file processing for independent teams.</p></div><div><span class="footer-label">Project</span><a href="/README.md">README</a><a href="/CONTRIBUTING.md">Contribute</a><a href="/SECURITY.md">Security</a></div><div><span class="footer-label">API</span><a href="/api/v1/tools">Tools endpoint</a><a href="/api/v1/health">Health check</a><a href="/api/v1/version">Version</a></div></div><div class="wrap footer-bottom"><span>© 2026 KAKAROT CONVERTER</span><span>Apache License 2.0</span></div></footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="/static/app.js"></script>
