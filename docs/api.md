@@ -123,6 +123,9 @@ Specify `output_format` explicitly. Other options depend on the operation:
 | `pdf_merge` | `{"output_format":"pdf"}` with at least two PDFs |
 | `text_transform` | `{"output_format":"txt","mode":"upper"}` |
 | `hash` | `{"output_format":"txt","algorithm":"sha256"}` |
+| `extended:lua-to-python` | `{"output_format":"py"}` for the [documented Lua subset](conversion-capabilities.md#lua-source-and-data) |
+| `extended:lua-to-javascript` | `{"output_format":"js"}` for the same Lua subset |
+| `extended:lua-table-to-json` | `{"output_format":"json"}` for literal tables only |
 | `extended:srt-to-vtt` | `{"output_format":"vtt","offset_ms":500}` |
 
 Registered options and [conversion limitations](conversion-capabilities.md) describe additional settings and feature-loss acknowledgements. Options cannot make an unavailable engine usable.

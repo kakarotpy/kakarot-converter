@@ -79,8 +79,8 @@ Generated from the registered implementations and runtime dependency status.
 | Markdown to HTML | Developer tools | md, markdown | html | available | passed | markdown |
 | CSS minifier | Developer tools | css | css | unavailable | skipped | tinycss2 |
 | CSS beautifier | Developer tools | css | css | unavailable | skipped | tinycss2 |
-| Line ending converter | Developer tools | txt, md, csv, json, xml, html, css | txt | available | passed |  |
-| Text encoding inspector | Developer tools | txt, md, csv, json, xml, html, css, unknown | json | available | passed |  |
+| Line ending converter | Developer tools | txt, md, csv, json, xml, html, css, lua | txt | available | passed |  |
+| Text encoding inspector | Developer tools | txt, md, csv, json, xml, html, css, unknown, lua | json | available | passed |  |
 | HEX to RGB | Color tools | txt | json | available | passed |  |
 | HEX to HSL | Color tools | txt | json | available | passed |  |
 | HEX to CMYK | Color tools | txt | json | available | passed |  |
@@ -167,13 +167,16 @@ Generated from the registered implementations and runtime dependency status.
 | JSON to TypeScript definitions | Developer tools | json | ts | available | passed |  |
 | XML formatter | Developer tools | xml | xml | available | passed | defusedxml |
 | XML minifier | Developer tools | xml | xml | available | passed | defusedxml |
-| Text encoding converter | Developer tools | txt, csv, md, html, xml, json, unknown | txt | available | passed |  |
+| Text encoding converter | Developer tools | txt, csv, md, html, xml, json, lua, unknown | txt | available | passed |  |
 | JavaScript minifier | Developer tools | txt, js | js | unavailable | skipped | rjsmin |
 | JavaScript beautifier | Developer tools | txt, js | js | unavailable | skipped | jsbeautifier |
 | SQL formatter | Developer tools | sql, txt | sql | unavailable | skipped | sqlparse |
 | SQL minifier | Developer tools | sql, txt | sql | unavailable | skipped | sqlparse |
 | HTML text to PDF | Developer tools | html | pdf | available | passed | reportlab |
 | Markdown text to PDF | Developer tools | md | pdf | available | passed | reportlab, markdown |
+| Lua to Python (supported subset) | Developer tools | lua, txt | py | available | passed |  |
+| Lua to JavaScript (supported subset) | Developer tools | lua, txt | js | available | passed |  |
+| Lua data table to JSON | Developer tools | lua, txt | json | available | passed |  |
 | SSA to SRT | Subtitles | ass | srt | available | passed |  |
 | SRT to ASS | Subtitles | srt | ass | available | passed |  |
 | TTML to SRT | Subtitles | ttml | srt | available | passed | defusedxml |
@@ -397,6 +400,9 @@ Generated from the registered implementations and runtime dependency status.
 - SQL minifier (Developer tools): unavailable
 - HTML text to PDF (Developer tools): available
 - Markdown text to PDF (Developer tools): available
+- Lua to Python (supported subset) (Developer tools): available
+- Lua to JavaScript (supported subset) (Developer tools): available
+- Lua data table to JSON (Developer tools): available
 - SSA to SRT (Subtitles): available
 - SRT to ASS (Subtitles): available
 - TTML to SRT (Subtitles): available

@@ -112,6 +112,7 @@ curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/result</code></pre></div
   -F 'options={"output_format":"vtt","offset_ms":500}' \
   http://127.0.0.1:8000/api/v1/convert</code></pre></div>
 <p>The legacy <code>POST /files/upload</code> route stores uploads and returns basic metadata. Its IDs cannot be submitted to <code>/convert</code>. Use direct file uploads for conversion.</p>
+<p>Lua operations are <code>extended:lua-to-python</code> with <code>output_format: "py"</code>, <code>extended:lua-to-javascript</code> with <code>output_format: "js"</code>, and <code>extended:lua-table-to-json</code> with <code>output_format: "json"</code>. The limit is 1 MiB per source file. Python and JavaScript translation support a documented subset; unsupported Lua, Luau and library calls fail explicitly. Table export accepts literal data only. Uploaded source is never executed. Read the <a href="/docs/conversion-capabilities.md">Lua compatibility reference</a> before submitting code.</p>
 </section>
 <section id="jobs" aria-labelledby="jobs-title">
 <h2 id="jobs-title">Job status and cancellation</h2>

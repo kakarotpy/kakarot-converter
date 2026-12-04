@@ -44,7 +44,7 @@ TOOLS = [
  {'id':'archive-inspect','name':'Inspect archive','category':'Archive tools','description':'List archive paths and uncompressed sizes safely.','operation':'archive_inspect','inputs':['zip','tar'],'outputs':['json'],'available':True},
  {'id':'archive-extract','name':'Extract archive safely','category':'Archive tools','description':'Extract regular files into a safe ZIP download after path and size checks.','operation':'archive_extract','inputs':['zip','tar'],'outputs':['zip'],'available':True},
  {'id':'media-convert','name':'Audio and video converter','category':'Media tools','description':'Use an installed FFmpeg binary for media conversion.','operation':'media_convert','inputs':['mp3','wav','flac','ogg','opus','aac','m4a','mp4','mkv','mov','avi','webm','gif'],'outputs':['mp3','wav','flac','ogg','opus','mp4','mkv','mov','webm','gif'],'available':bool(shutil.which('ffmpeg'))},
- {'id':'text-tools','name':'Text utilities','category':'Text & data','description':'Transform case, sort lines, remove duplicates and minify JSON.','operation':'text_transform','inputs':['txt','json','csv'],'outputs':['txt'],'available':True},
+ {'id':'text-tools','name':'Text utilities','category':'Text & data','description':'Transform case, sort lines, remove duplicates and minify JSON.','operation':'text_transform','inputs':['txt','json','csv','lua'],'outputs':['txt'],'available':True},
  {'id':'hash','name':'File checksum','category':'Text & data','description':'Calculate SHA-256 or SHA-512 for an uploaded file.','operation':'hash','inputs':['any'],'outputs':['txt'],'available':True}
 ]
 

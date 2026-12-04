@@ -13,6 +13,7 @@ The runtime registry is the source of truth. It only enables an operation when i
 - GeoJSON/KML/GPX, point CSV, coordinate formatting, GIS/CRS inspection, optional Shapely WKT/validation, Fiona Shapefile/GPKG and rasterio GeoTIFF paths, without silent reprojection.
 - Scientific data: CSV/JSON to Parquet, Parquet/Feather exports, NPY/NPZ and MAT numeric array paths, NetCDF variable exports, and metadata/schema inspection for FITS/HDF5/NetCDF/NPY/NPZ/CSV/JSON when their optional packages are installed.
 - Database: SQLite, CSV, JSON, restricted SQLite SQL dumps and XLSX table import/export.
+- Lua source: a documented Lua subset to Python 3 and ES2020 JavaScript, plus literal Lua tables to JSON. Unsupported Lua/Luau features fail explicitly; source is never executed during conversion.
 - Developer text tools: JSON/YAML/XML, HTML/Markdown, URL and HTML entities, CSS formatting, line endings and encoding inspection.
 - RGB/HEX/HSL/HSV/CMYK/LAB and alpha color conversion, CSS color parsing, contrast, image palettes and gradient generation, with documented sRGB/D65 assumptions.
 - EML/MBOX, VCF/CSV/JSON and ICS/CSV/JSON conversions and inspection, retaining repeated contact properties and calendar timezone context.

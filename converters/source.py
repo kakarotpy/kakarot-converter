@@ -143,7 +143,7 @@ def register_tools(register,by_id):
         ('json-to-typescript','JSON to TypeScript definitions',('json',),('ts',),(),('name',)),
         ('xml-format','XML formatter',('xml',),('xml',),('defusedxml',),()),
         ('xml-minify','XML minifier',('xml',),('xml',),('defusedxml',),()),
-        ('text-encoding','Text encoding converter',('txt','csv','md','html','xml','json','unknown'),('txt',),(),('encoding','target_encoding')),
+        ('text-encoding','Text encoding converter',('txt','csv','md','html','xml','json','lua','unknown'),('txt',),(),('encoding','target_encoding')),
         ('js-minify','JavaScript minifier',('txt','js'),('js',),('rjsmin',),()),
         ('js-beautify','JavaScript beautifier',('txt','js'),('js',),('jsbeautifier',),()),
         ('sql-format','SQL formatter',('sql','txt'),('sql',),('sqlparse',),()),
@@ -155,3 +155,5 @@ def register_tools(register,by_id):
         if key.endswith('-to-pdf'): description='Export text content to PDF; CSS layout, images and interactive content are omitted. ReportLab text font coverage applies.'
         register(key,name,'Developer tools',inputs,outputs,description,convert,packages=packages,options=opts,max_size=10)
     by_id['encoding-inspector']['input_formats'].append('unknown')
+    for key in ('encoding-inspector', 'line-endings'):
+        by_id[key]['input_formats'].append('lua')

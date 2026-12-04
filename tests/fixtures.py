@@ -21,6 +21,10 @@ def epub(path):
 def extra_fixture(item,tmp_path):
     identifier=item['id']; extension=item['input_formats'][0]; path=tmp_path/f'fixture.{extension}'
     value=None
+    if identifier in ('lua-to-python', 'lua-to-javascript'):
+        value='local total = 0\nfor index = 1, 3 do\n  total = total + index\nend\nprint(total)\n'
+    if identifier=='lua-table-to-json':
+        value='return {name = "Fixture", values = {1, 2, 3}, enabled = true}\n'
     if item['category']=='Game assets' and extension in ('png','dds','tga','bmp'):
         Image.new('RGB',(8,8),'red').save(path,Image.registered_extensions()['.'+extension]); return path,extension
     if item['category']=='Color tools':

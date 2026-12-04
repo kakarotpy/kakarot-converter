@@ -256,6 +256,9 @@ def detect_format(path, original_name):
     if re.match(r'(?im)^(?:From:|Date:|Subject:|To:|Message-ID:)', stripped): return 'eml', 'message/rfc822', 'email-headers'
     if re.match(r'(?is)^\s*(?:--[^\n]*\n\s*)?(?:BEGIN\s+TRANSACTION\s*;\s*)?(?:CREATE\s+TABLE|INSERT\s+INTO)\b',text): return 'sql', 'application/sql', 'sql-statement'
     if stripped.startswith('[Script Info]'): return 'ass', 'text/x-ssa', 'subtitle-header'
+    if len(raw) < 1024 * 1024:
+        from .lua import looks_like_lua
+        if looks_like_lua(text): return 'lua', 'text/x-lua', 'lua-token-structure'
     if re.match(r'(?is)^\s*(?:<!doctype\s+html|<(?:html|head|body|h[1-6]|p|div|article|section)\b)', text): return 'html', 'text/html', 'html-structure'
     if re.match(r'(?s)^\s*(?:/\*.*?\*/\s*)?(?:[.#:@*\w][^{]*\{[^}]*:[^}]*\})', text): return 'css', 'text/css', 'css-rule-structure'
     if re.search(r'(?m)^\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s+-->\s+\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}', text): return 'srt', 'application/x-subrip', 'subtitle-timing'
@@ -1473,6 +1476,8 @@ from converters.source import register_tools as _register_source_tools
 from converters.subtitles import register_tools as _register_subtitle_tools
 from converters.ebooks import register_tools as _register_ebook_tools
 _register_source_tools(register, BY_ID)
+from converters.lua import register_tools as _register_lua_tools
+_register_lua_tools(register)
 _register_subtitle_tools(register, BY_ID)
 _register_ebook_tools(register, BY_ID)
 from converters.database import register_tools as _register_database_tools
