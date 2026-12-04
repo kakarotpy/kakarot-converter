@@ -7,4 +7,4 @@ ENV KAKAROT_DATA_DIR=/app/var PORT=8000
 RUN useradd --create-home --uid 10001 appuser && mkdir -p /app/var && chown -R appuser:appuser /app
 USER appuser
 EXPOSE 8000
-CMD ["gunicorn","-w","2","-b","0.0.0.0:8000","run:app"]
+CMD ["gunicorn","-w","1","--threads","4","-b","0.0.0.0:8000","run:app"]

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="small" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Identify a file from its contents and inspect supported conversion paths.">
+<title>File inspector — KAKAROT CONVERTER</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap nav-wrap"><a class="brand" href="/"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a><nav><a href="/tools">Tools</a><a href="/convert">Convert</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a></nav><div class="nav-actions"><button class="icon-button" id="theme-toggle" aria-label="Switch theme"><i class="fa-solid fa-moon"></i></button><button class="menu-button" id="menu-toggle" aria-label="Open navigation" aria-expanded="false"><i class="fa-solid fa-bars"></i></button><a class="button button-dark compact" href="/convert">Start converting <i class="fa-solid fa-arrow-right"></i></a></div></div><div class="mobile-nav" id="mobile-nav"><a href="/tools">Tools</a><a href="/convert">Convert</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a></div></header>
+<main>
+<section class="subpage-hero wrap"><p class="eyebrow">File inspector</p><h1>Know the file before you convert it.</h1><p>Inspect content signatures and see registered conversions that accept the detected format.</p></section>
+<section class="directory-page wrap">
+<form id="inspect-form" class="inspector-form"><label class="field" for="inspect-file">File to inspect<input id="inspect-file" name="file" type="file" required></label><button class="button button-dark" type="submit">Inspect file <i class="fa-solid fa-magnifying-glass"></i></button></form>
+<p id="inspect-message" class="directory-count" role="status"></p>
+<section id="inspect-result" hidden><div class="inspect-facts" id="inspect-facts"></div><section class="metadata-section"><h2>File details</h2><dl class="metadata-grid" id="inspect-metadata"></dl></section><h2>Compatible conversions</h2><div class="directory-grid" id="inspect-conversions"></div></section>
+</section>
+</main>
+<footer class="site-footer"><div class="wrap footer-bottom"><a href="/">KAKAROT CONVERTER</a><span>Apache License 2.0</span></div></footer>
+<script src="/static/site.js"></script><script src="/static/inspector.js"></script>
+</body>
+</html>

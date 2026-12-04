@@ -1,20 +1,25 @@
 # KAKAROT CONVERTER
 
-KAKAROT CONVERTER is an open-source file conversion workspace for documents, images, data, archives and media. It runs on your own machine or server, accepts jobs without registration, and uses short-lived randomized temporary storage.
+KAKAROT CONVERTER is an open-source, self-hostable file processing application. Its landing page, conversion workspace, searchable tools directory, file inspector and documentation are separate routes. The workspace detects formats from file content, then offers only registered operations compatible with every selected file. The API repeats that validation before creating a job.
 
-## Included now
+The runtime registry is the source of truth. It only enables an operation when its handler and required runtime dependencies are available. Query `/api/v1/conversions` for the full registry and legacy tools, or `/api/v1/capabilities` for the extended registry.
 
-- Responsive dark and light web interface with searchable tool directory
-- Background jobs with queued, processing, completed, failed and cancelled states
-- Pillow image conversion, resizing, rotation, GIF frame handling and metadata removal
-- pypdf merge, split, extract, delete, reorder, rotate, unlock, metadata and text extraction
-- Images to PDF, text and DOCX conversion, CSV/TSV/JSON conversion, ZIP creation and inspection
-- SHA-256 and SHA-512 checksums and browser-friendly text utilities
-- Optional LibreOffice document conversion and FFmpeg media conversion
-- API health, formats, upload, conversion, job status, cancellation and download endpoints
-- Upload size limits, random identifiers, safe names, MIME/signature inspection, security headers and cleanup
+## Implemented conversion groups
 
-The `/api/v1/tools` endpoint is the source of truth for operations advertised by a deployment. Optional engines are marked unavailable when their executable is not installed.
+- Raster images supported by the installed Pillow codecs, including format inspection and conversion. Transparency is preserved where the target supports it; flattening to formats such as JPEG requires an explicit background color.
+- PDF page operations, metadata, text extraction and image-to-PDF from the existing application.
+- Fonts: TTF/OTF/WOFF/WOFF2 container conversion when the embedded outline type matches, plus real font names, outline, glyph count and character map inspection. Static TTF↔OTF outline conversion and actual SVG glyph previews are included; outline conversion discards hinting and may approximate curves.
+- Subtitles: SRT, VTT, SBV and ASS/SSA paths listed in the runtime registry.
+- GeoJSON/KML/GPX, point CSV, coordinate formatting, GIS/CRS inspection, optional Shapely WKT/validation, Fiona Shapefile/GPKG and rasterio GeoTIFF paths, without silent reprojection.
+- Scientific data: CSV/JSON to Parquet, Parquet/Feather exports, NPY/NPZ and MAT numeric array paths, NetCDF variable exports, and metadata/schema inspection for FITS/HDF5/NetCDF/NPY/NPZ/CSV/JSON when their optional packages are installed.
+- Database: SQLite, CSV, JSON, restricted SQLite SQL dumps and XLSX table import/export.
+- Developer text tools: JSON/YAML/XML, HTML/Markdown, URL and HTML entities, CSS formatting, line endings and encoding inspection.
+- RGB/HEX/HSL/HSV/CMYK/LAB and alpha color conversion, CSS color parsing, contrast, image palettes and gradient generation, with documented sRGB/D65 assumptions.
+- EML/MBOX, VCF/CSV/JSON and ICS/CSV/JSON conversions and inspection, retaining repeated contact properties and calendar timezone context.
+- 3D meshes: OBJ, STL, PLY, OFF, GLB and glTF conversion through trimesh when installed, with actual vertex, face and bounds inspection. GLB/glTF external resource references and OBJ material-library reads are rejected to prevent access to files outside the upload.
+- Native EPUB metadata editing, inspection, cover and chapter extraction; optional Calibre ebook conversion. SVG/CAD operations and optional vector/media integrations remain gated by runtime dependency checks.
+
+The generated registry is the supported inventory. Geometry-only DAE imports and mesh PNG previews have optional adapters. FBX/3DS/USDZ, EOT/SVG Font interchange, GRIB, subtitle STL, DRM-protected ebooks and proprietary AI workflows are not advertised. Read [capabilities and limitations](docs/conversion-capabilities.md) before choosing a lossy export.
 
 ## Local development
 
@@ -23,11 +28,21 @@ Python 3.11 or newer is recommended.
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 python run.py
 ```
 
-Open `http://127.0.0.1:8000`. Change `PORT`, `KAKAROT_DATA_DIR`, `KAKAROT_MAX_UPLOAD_BYTES`, `KAKAROT_RETENTION_SECONDS`, `KAKAROT_WORKERS` and `KAKAROT_SECRET_KEY` through the environment.
+Open `http://127.0.0.1:8000`. Set `PORT`, `KAKAROT_DATA_DIR`, `KAKAROT_MAX_UPLOAD_BYTES`, `KAKAROT_RETENTION_SECONDS`, `KAKAROT_WORKERS` and `KAKAROT_SECRET_KEY` through the environment.
+
+## Optional engines
+
+Calibre provides registered ebook operations when `ebook-convert` and/or `ebook-meta` run successfully. CairoSVG enables safe SVG raster/PDF rendering. Inkscape enables registered vector format paths. FFmpeg and FFprobe are used only when their executables run successfully. Install these engines using the operating system's package manager or vendor instructions, then restart the application and check `/api/v1/capabilities`.
+
+Install `requirements-3d.txt` to enable common mesh conversions and inspection. Those operations are detected independently; the core app and unrelated converters remain available without trimesh.
+
+Install `requirements-scientific.txt` to enable optional Parquet, Feather, NumPy, MAT, HDF5, NetCDF and FITS operations. Each registry entry checks only the packages it uses. Numeric array exports are intentionally limited to one- and two-dimensional numeric data where stated; the original scientific metadata and dimensions are not silently claimed to be preserved by CSV.
+
+The image engine supports codecs exposed by Pillow at runtime. PSD/XCF inputs are decoded as flattened previews when the installed codec supports them; layer preservation is not claimed.
 
 ## Docker
 
@@ -35,9 +50,17 @@ Open `http://127.0.0.1:8000`. Change `PORT`, `KAKAROT_DATA_DIR`, `KAKAROT_MAX_UP
 docker compose up --build
 ```
 
-The image includes Python dependencies. FFmpeg and LibreOffice are optional integrations and can be added to a deployment image when those operations are needed.
+The base image installs Python dependencies. Optional native engines are not installed in the base image, so their operations remain unavailable until added to the deployment image.
 
-## API example
+## API
+
+Inspect a file before conversion:
+
+```sh
+curl -F file=@example.png http://127.0.0.1:8000/api/v1/inspect
+```
+
+Submit a job and retrieve its result:
 
 ```sh
 curl -F files=@example.png -F operation=image_convert -F 'options={"output_format":"webp","quality":82}' http://127.0.0.1:8000/api/v1/convert
@@ -45,18 +68,26 @@ curl http://127.0.0.1:8000/api/v1/jobs/JOB_ID
 curl -OJ http://127.0.0.1:8000/api/v1/jobs/JOB_ID/result
 ```
 
-## Security
+The API exposes `/api/v1/tools`, `/api/v1/formats`, `/api/v1/conversions`, `/api/v1/capabilities`, `/api/v1/health`, `/api/v1/version` and an OpenAPI document at `/api/v1/openapi.json`. Independent multi-file conversions return a ZIP with per-file outcomes; successful outputs remain available when another batch item fails. Results are removed after a successful download or at expiration.
 
-Uploaded filenames are reduced to safe basenames, files are written under randomized identifiers, archive creation uses basenames, subprocesses use argument arrays and timeouts, and user input never becomes a shell command. Put a TLS reverse proxy and rate limiting in front of a public deployment. The default development secret must be replaced before deployment.
+## Security and limits
 
-## Testing
+Uploads use randomized temporary names and configured size limits. File contents are checked against the selected operation before a job is accepted. ZIP/TAR extraction rejects traversal paths and links, and enforces member and expanded-size limits. SVG rendering rejects scripts, event handlers and external resource references. SQLite imports execute only in a new isolated database with restricted authorizer actions; uploaded SQL is never sent to the application's job database. Subprocess arguments are passed as arrays with timeouts. Set a non-development secret and use a dedicated unprivileged deployment account behind HTTPS.
+
+The SQLite-backed queue remains local to the application. Conversion and inspection workers now run in isolated subprocesses with per-engine concurrency, CPU/memory/storage limits, timeouts and process-group cancellation. Queue/concurrency counters are per web process; use a single application worker for those global limits, and OS/container quotas for a production process tree. Authenticated per-user job ownership and a distributed queue are not implemented. See the [operations guide](docs/README.md).
+
+## Tests
 
 ```sh
 pytest -q
 ```
 
-The integration tests exercise real image, PDF, text, spreadsheet and job lifecycle operations. Optional engines are tested only when their binaries are available.
+Tests execute real generated fixtures and content-detected dispatch for enabled registry operations, invalid/unsupported inputs, metadata preservation and isolation controls and the upload-to-download path. Tests for optional Calibre, Inkscape, CairoSVG and FFprobe integrations are skipped when their engines are unavailable. Run `python scripts/generate_conversion_matrix.py` in the target deployment environment to write a JSON and Markdown capability report from the live registry.
 
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+## Part 2 extension
+
+The conversion registry drives discovery, file inspection and the existing workspace. No library or system dependency was installed during this implementation. The repository includes optional dependency lists for operators; missing or broken engines stay disabled. See [the generated matrix](docs/conversion-matrix.md), [machine-readable capabilities](docs/conversion-matrix.json) and [conversion options](docs/conversion-capabilities.md).

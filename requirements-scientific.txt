@@ -1,0 +1,7 @@
+numpy>=1.26
+pandas>=2.2
+pyarrow>=18
+scipy>=1.13
+h5py>=3.12
+netCDF4>=1.7
+astropy>=6.1

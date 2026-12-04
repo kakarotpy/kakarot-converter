@@ -32,7 +32,14 @@ def get_job(job_id):
     return item
 
 def update_job(job_id, **fields):
+    expected_status = fields.pop('expected_status', None)
     fields['updated'] = time.time()
     with _lock, connect() as db:
+        where = 'id=?'
         values = list(fields.values()) + [job_id]
-        db.execute(f"UPDATE jobs SET {', '.join(f'{key}=?' for key in fields)} WHERE id=?", values)
+        if expected_status:
+            statuses = (expected_status,) if isinstance(expected_status, str) else tuple(expected_status)
+            where += ' AND status IN (' + ','.join('?' for _ in statuses) + ')'
+            values.extend(statuses)
+        cursor = db.execute(f"UPDATE jobs SET {', '.join(f'{key}=?' for key in fields)} WHERE {where}", values)
+        return cursor.rowcount == 1

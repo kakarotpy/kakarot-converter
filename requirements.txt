@@ -7,3 +7,7 @@ reportlab>=4
 openpyxl>=3
 odfpy>=1.4
 markdown>=3
+fonttools>=4.55
+brotli>=1.1
+defusedxml>=0.7
+gunicorn>=23
