@@ -6,9 +6,9 @@ The redesign follows the explicitly requested [no-slop-ui skill](https://github.
 
 ## Screens
 
-- `/`: file upload and conversion workspace, with processing guidance.
-- `/convert`: conversion workspace with content detection, compatible tools, options and batch results.
-- `/tools`: registry-backed table with search, category, input, output and availability filters. Available tools are the default; unavailable tools show their missing dependencies.
+- `/`: navigation overview linking to conversion, available tools, inspection and API access.
+- `/convert`: the dedicated conversion workspace with content detection, compatible tools, options and batch results. Conversion controls appear only on this route.
+- `/tools`: registry-backed table with search, category, input and output filters. Only available tools appear, and filter choices come only from those tools. There is no availability selector. Missing-engine details remain in the capability report for administrators.
 - `/inspect`: content-signature inspection, full returned metadata and compatible conversions.
 - `/api`: API examples and the shared IP request budget.
 - `/docs`, `/privacy`, `/about`: reference pages using the same navigation and typography.
@@ -27,7 +27,7 @@ Run the dependency-free behavior harness from the project root:
 node tests/frontend_behavior.js
 ```
 
-It executes the actual client sources with controlled DOM and HTTP doubles. Checks cover theme persistence, mobile keyboard behavior, proactive request scheduling, HTTP 429 retries, cancellation capacity, combined directory filters, per-file compatibility, late registry loading without repeated uploads, tab keyboard navigation, batch partial results and retry, safe metadata rendering and inspection failure states. It checks behavior rather than browser layout.
+It executes the actual client sources with controlled DOM and HTTP doubles. Checks cover theme persistence, mobile keyboard behavior, proactive request scheduling, HTTP 429 retries, cancellation capacity, available-only discovery and combined directory filters, per-file compatibility, late registry loading without repeated uploads, tab keyboard navigation, batch partial results and retry, safe metadata rendering and inspection failure states. It checks behavior rather than browser layout.
 
 During this redesign the nine behavior groups passed in a V8 execution environment. The device's Node executable failed before startup with a missing native linker symbol, and no browser executable was available. The design-taste browser gate and screenshot checks could not run. Responsive layout and visual appearance therefore still require verification in a functioning browser. No libraries or tools were installed to bypass this limitation.
 

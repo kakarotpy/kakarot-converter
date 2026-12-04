@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04 11:18:01 UTC",
+  "generated_at": "2026-12-04T11:22:59.126956+00:00",
   "behavior_checks": {
     "status": "passed",
     "engine": "V8",
@@ -9,7 +9,7 @@
       "Proactive API budget handling",
       "429 retry with unchanged upload",
       "Reserved capacity for cancellation and stale-request handling",
-      "Directory availability, search, combined filters and reset",
+      "Available-only directory, search, combined filters and reset",
       "Batch compatibility, late registry loading and accessible tabs",
       "File detection, safe filenames, partial results and failed-file retry",
       "Cancellation, upload protection and progress accessibility",
@@ -28,7 +28,9 @@
       "/docs",
       "/privacy"
     ],
-    "asset_references": 256
+    "asset_references": 256,
+    "conversion_workspace_route": "/convert",
+    "availability_selector": false
   },
   "browser_checks": {
     "status": "not-run",

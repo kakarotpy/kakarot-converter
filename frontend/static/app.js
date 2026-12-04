@@ -26,7 +26,7 @@ async function loadTools() {
     const response = await window.KakarotUI.apiFetch('/api/v1/tools');
     if (!response.ok) throw new Error('Directory unavailable');
     const data = await response.json();
-    state.tools = data.tools || [];
+    state.tools = (data.tools || []).filter(tool => tool.available);
     renderSelect();
     renderToolList();
     if (state.detections.length) renderDetection();
@@ -70,7 +70,7 @@ function renderToolList(filter = '') {
   const query = filter.toLowerCase();
   const list = $('#tool-list');
   const matches = state.tools.filter(tool => `${tool.name} ${tool.id.replaceAll('-', ' ')} ${tool.category} ${tool.description} ${tool.inputs.join(' ')} ${tool.outputs.join(' ')}`.toLowerCase().includes(query));
-  list.innerHTML = matches.map(tool => `<a class="tool-list-link ${tool.available ? '' : 'unavailable'}" href="${tool.available ? `/convert?tool=${encodeURIComponent(tool.operation)}` : '/api/v1/capabilities'}"><span>${uiIcon('file')}${safeText(tool.name)}</span><small>${tool.available ? 'Choose a file' : `Requires ${(tool.missing_dependencies || []).map(safeText).join(', ') || 'an optional engine'}`}</small></a>`).join('');
+  list.innerHTML = matches.map(tool => `<a class="tool-list-link" href="/convert?tool=${encodeURIComponent(tool.operation)}"><span>${uiIcon('file')}${safeText(tool.name)}</span><small>Choose a file</small></a>`).join('');
   if (!matches.length) list.innerHTML = '<p class="empty-state">No tools match your search. Try a format or task name.</p>';
 }
 

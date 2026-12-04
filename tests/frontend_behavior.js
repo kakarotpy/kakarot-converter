@@ -182,17 +182,15 @@ async function runFrontendChecks(sources) {
 
   {
     const env = environment();
-    env.node('#availability-filter').value = 'available';
     env.window.KakarotUI.apiFetch = async () => env.response({tools});
     const api = env.execute('directory.js', 'return {render};');
     await flush();
     check(env.node('#directory-count').textContent === '2 tools available', 'Directory must default to available converters');
     check(!env.node('#directory-grid').innerHTML.includes('EPUB to PDF'), 'Unavailable tools must not appear as usable');
-    env.node('#availability-filter').value = 'all';
     env.node('#directory-search').value = 'EPUB to PDF';
     api.render();
-    check(env.node('#directory-grid').innerHTML.includes('Requires calibre'), 'Unavailable result must state its dependency');
-    env.node('#availability-filter').value = 'available';
+    check(!env.node('#directory-grid').innerHTML.includes('EPUB to PDF') && env.node('#directory-grid').innerHTML.includes('No tools match'), 'Searching must never expose unavailable converters');
+    check(!env.node('#category-filter').children.some(option => option.value === 'Ebooks'), 'Filter choices must come only from available tools');
     env.node('#directory-search').value = '';
     env.node('#category-filter').value = 'Scientific data';
     env.node('#input-filter').value = 'csv';
@@ -204,7 +202,7 @@ async function runFrontendChecks(sources) {
     check(env.node('#directory-grid').innerHTML.includes('No tools match'), 'Empty searches need an explicit state');
     await env.node('#reset-filters').click();
     check(env.node('#directory-count').textContent === '2 tools available', 'Reset must restore available tools');
-    passed.push('Directory availability, search, combined filters and reset');
+    passed.push('Available-only directory, search, combined filters and reset');
   }
 
   function workspace(fetchHandler = null) {
@@ -221,6 +219,7 @@ async function runFrontendChecks(sources) {
   {
     const env = workspace();
     await flush();
+    check(!env.node('#tool-list').innerHTML.includes('EPUB to PDF'), 'Workspace tool search must hide unavailable engines');
     env.api.state.detections = [
       {conversions: [{operation: 'image_convert', outputs: ['webp', 'png']}]},
       {conversions: [{operation: 'image_convert', outputs: ['png']}, {operation: 'extended:epub-to-pdf', outputs: ['pdf']}]}

@@ -1,6 +1,6 @@
 # KAKAROT CONVERTER
 
-KAKAROT CONVERTER is an open-source, self-hostable file processing application. Its overview, conversion workspace, searchable tools directory, file inspector, API guide and documentation share a compact interface with responsive navigation and light/dark themes. Fonts and interface icons do not require external services. The workspace detects formats from file content, then offers only registered operations compatible with every selected file. The API repeats that validation before creating a job.
+KAKAROT CONVERTER is an open-source, self-hostable file processing application. Its overview, conversion workspace, searchable tools directory, file inspector, API guide and documentation share a compact interface with responsive navigation and light/dark themes. Fonts and interface icons do not require external services. The overview links to dedicated pages. Conversion controls appear only at `/convert`, and public tool lists include only available tools without an availability selector. The workspace detects formats from file content, then offers only registered operations compatible with every selected file. The API repeats that validation before creating a job.
 
 The runtime registry is the source of truth. It only enables an operation when its handler and required runtime dependencies are available. Query `/api/v1/conversions` for the full registry and legacy tools, or `/api/v1/capabilities` for the extended registry.
 
