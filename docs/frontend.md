@@ -10,7 +10,7 @@ The redesign follows the explicitly requested [no-slop-ui skill](https://github.
 - `/convert`: the dedicated conversion workspace with content detection, compatible tools, options and batch results. Conversion controls appear only on this route.
 - `/tools`: registry-backed table with search, category, input and output filters. Only available tools appear, and filter choices come only from those tools. There is no availability selector. Missing-engine details remain in the capability report for administrators.
 - `/inspect`: content-signature inspection, full returned metadata and compatible conversions.
-- `/api`: API examples and the shared IP request budget.
+- `/api`: endpoint reference, upload/options examples, job lifecycle, batch downloads, error handling and the shared IP request budget. The guide has section navigation and links to the Markdown and OpenAPI references; it does not upload or convert files.
 - `/docs`, `/privacy`, `/about`: reference pages using the same navigation and typography.
 
 ## Interaction

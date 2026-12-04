@@ -356,16 +356,28 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 p code { padding: 2px 4px; background: var(--soft); color: var(--ink); border-radius: 3px; overflow-wrap: anywhere; }
 .api-layout { display: grid; grid-template-columns: minmax(0,1fr) 232px; gap: 24px; align-items: start; }
 .api-guide { max-width: none; }
+.api-guide section { scroll-margin-top: 24px; }
+.api-guide section + section { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line); }
+.api-guide a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.api-guide a:hover { color: var(--primary); text-decoration-color: currentColor; }
+.api-table-wrap { width: 100%; margin: 20px 0; overflow-x: auto; }
+.api-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.api-table caption { text-align: left; margin-bottom: 12px; color: var(--muted); }
+.api-table th, .api-table td { padding: 12px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.api-table th { font-size: 11px; font-weight: 600; color: var(--muted); background: var(--paper); }
+.api-table td:first-child { white-space: nowrap; }
+.api-table code { font-size: 11px; }
 .code-block { margin: 16px 0; padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
 .code-block pre { margin: 0; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose .code-hint { margin: -4px 0 24px; font-size: 12px; }
-.api-reference { padding-top: 8px; }
+.api-reference { padding-top: 8px; position: sticky; top: 24px; max-height: calc(100svh - 48px); overflow-y: auto; }
 .api-reference h2 { font-size: 13px; }
+.api-reference nav { margin-bottom: 32px; }
 .api-reference a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 12px; border-bottom: 1px solid var(--line); }
 .api-reference a:hover { color: var(--primary); }
 .api-reference .icon { width: 14px; height: 14px; }
 .api-reference p { margin-top: 24px; color: var(--muted); font-size: 12px; }
-@media (max-width: 1100px) { .api-layout { grid-template-columns: minmax(0,1fr); } .api-reference { max-width: 640px; } }
+@media (max-width: 1100px) { .api-layout { grid-template-columns: minmax(0,1fr); } .api-reference { max-width: 640px; position: static; max-height: none; } }
 
 .overview-actions > a { justify-content: flex-start; }
 .overview-actions > a > span { flex: 1; }

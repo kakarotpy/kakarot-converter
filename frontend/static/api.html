@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="REST API examples and the shared limit of 10 requests per minute per IP address.">
+<meta name="description" content="API endpoint reference, upload examples, batch conversion, job status, error handling and IP rate limits.">
 <meta name="theme-color" content="#f3f1eb">
 <meta name="color-scheme" content="light dark">
-<title>API access — KAKAROT CONVERTER</title>
+<title>API documentation — KAKAROT CONVERTER</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/styles.css">
 <script src="/static/site.js" defer></script>
@@ -36,16 +36,159 @@
 <a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
 <a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><button id="mobile-theme-toggle" class="theme-button" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span>Dark theme</span></button></nav>
 <main class="page" id="main" tabindex="-1">
-<div class="page-heading"><div><h1>API access</h1><p>Use the same conversion and inspection tools from your own scripts.</p></div></div><div class="api-layout"><article class="panel article-panel prose api-guide"><h2>10 requests per minute per IP</h2><p>All <code>/api/</code> routes share one sliding 60-second request budget. This includes discovery, inspection, conversion, job polling, cancellation and downloads. No account or API key is required.</p><p>Responses include <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code> and <code>RateLimit-Reset</code>. When the budget is exhausted, the server returns <code>429</code> with a <code>Retry-After</code> delay in seconds. Wait for that delay before retrying.</p><h2>1. Find a tool</h2><p>Read the live registry to find an operation and its available input and output formats.</p><div class="code-block"><pre><code data-api-example>curl http://127.0.0.1:8000/api/v1/tools</code></pre></div><p class="code-hint">Request examples use this server's origin. Without JavaScript, they show the default local development address.</p><h2>2. Inspect a file</h2><p>The inspector detects the file format and returns compatible conversions.</p><div class="code-block"><pre><code data-api-example>curl -F 'file=@source.png' \
-  http://127.0.0.1:8000/api/v1/inspect</code></pre></div><h2>3. Submit a conversion</h2><p>Send the files, operation and settings as multipart form data. The response contains a <code>job_id</code>.</p><div class="code-block"><pre><code data-api-example>curl -F 'files=@source.png' \
+<div class="page-heading"><div><h1>API documentation</h1><p>Endpoints, request examples and the conversion job lifecycle.</p></div></div>
+<div class="api-layout">
+<article class="panel article-panel prose api-guide">
+<section id="overview" aria-labelledby="overview-title">
+<h2 id="overview-title">Before your first request</h2>
+<p><a href="#quickstart">Quickstart</a> · <a href="#endpoints">Endpoint reference</a> · <a href="#rate-limits">Rate limits</a></p>
+<p>The API is served from this application's origin under <code>/api/v1</code>. No account or API key is required. Keep job IDs private: anyone with an ID can read its status, download its output or cancel the job.</p>
+<p>All API routes share <strong>10 requests per sliding 60 seconds per IP</strong>. Discovery, uploads, polling, cancellation, downloads and invalid requests count. This documentation page does not consume that budget.</p>
+<p>Examples below use this server's address. Without JavaScript, they show the default development address. For use in an API client, <a href="/api/v1/openapi.json">open the OpenAPI 3.1 specification</a>. Cross-origin browser access is not configured; use the same origin or a server-side client.</p>
+</section>
+<section id="quickstart" aria-labelledby="quickstart-title">
+<h2 id="quickstart-title">Inspect, convert, download</h2>
+<p>Inspect a file to find its format and compatible operations. Detection uses file content. The upload is removed after inspection, so send the file again with your conversion request.</p>
+<div class="code-block"><pre><code data-api-example>curl -F 'file=@source.png' \
+  http://127.0.0.1:8000/api/v1/inspect</code></pre></div>
+<p>Submit an operation returned by the inspector. The request uses multipart form data; <code>options</code> is a JSON object serialized as a text field.</p>
+<div class="code-block"><pre><code data-api-example>curl -F 'files=@source.png' \
   -F 'operation=image_convert' \
-  -F 'options={"output_format":"webp"}' \
-  http://127.0.0.1:8000/api/v1/convert</code></pre></div><h2>4. Check status and download</h2><p>Poll sparingly and keep at least one request available for the result. Honor the response headers when scheduling each request. A completed job returns a result filename and batch outcomes when applicable.</p><div class="code-block"><pre><code data-api-example>curl http://127.0.0.1:8000/api/v1/jobs/JOB_ID
-curl -OJ http://127.0.0.1:8000/api/v1/jobs/JOB_ID/result</code></pre></div><p>Independent batch jobs produce a ZIP with per-file results. Successful batch items also have individual download routes. A failed file does not remove successful outputs.</p><h2>Cancel a job</h2><div class="code-block"><pre><code data-api-example>curl -X DELETE http://127.0.0.1:8000/api/v1/jobs/JOB_ID</code></pre></div><h2>Rate-limit response</h2><div class="code-block"><pre><code>HTTP/1.1 429 Too Many Requests
+  -F 'options={"output_format":"webp","quality":82}' \
+  http://127.0.0.1:8000/api/v1/convert</code></pre></div>
+<p>A valid submission returns <code>202 Accepted</code>. This means the job is queued. Conversion may still fail.</p>
+<div class="code-block"><pre><code>{"job_id":"YOUR_JOB_ID","status":"queued"}</code></pre></div>
+<p>Replace <code>YOUR_JOB_ID</code> with the returned ID. Check status within your remaining request budget. Download when <code>status</code> becomes <code>completed</code>.</p>
+<div class="code-block"><pre><code data-api-example>curl http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID
+curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/result</code></pre></div>
+<p>Aggregate results are removed when their download response closes. Save the output locally; another download may return <code>410</code>. A download rejected by the IP limiter leaves the output available for retry.</p>
+</section>
+<section id="endpoints" aria-labelledby="endpoints-title">
+<h2 id="endpoints-title">Endpoint reference</h2>
+<p>All paths below are relative to <code>/api/v1</code>. Responses are JSON except file downloads. Request and response schemas are in the <a href="/api/v1/openapi.json">OpenAPI document</a>.</p>
+<div class="api-table-wrap" role="region" aria-label="API endpoints" tabindex="0"><table class="api-table"><caption>HTTP methods and paths</caption><thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Returns</th></tr></thead><tbody>
+<tr><td>GET</td><td><code>/health</code></td><td>Service status, name and version.</td></tr>
+<tr><td>GET</td><td><code>/version</code></td><td>Application and API versions.</td></tr>
+<tr><td>GET</td><td><code>/tools</code></td><td>Registered tools, formats, options and availability.</td></tr>
+<tr><td>GET</td><td><code>/formats</code></td><td>The same tools inventory.</td></tr>
+<tr><td>GET</td><td><code>/conversions</code></td><td>Filtered extended converters and the full tools inventory.</td></tr>
+<tr><td>GET</td><td><code>/capabilities</code></td><td>Engine dependencies and worker resource limits.</td></tr>
+<tr><td>GET</td><td><code>/openapi.json</code></td><td>OpenAPI 3.1 specification.</td></tr>
+<tr><td>POST</td><td><code>/inspect</code></td><td>Detected format, MIME, signature, metadata and compatible operations.</td></tr>
+<tr><td>POST</td><td><code>/convert</code></td><td>Job ID and initial status, with HTTP 202.</td></tr>
+<tr><td>GET</td><td><code>/jobs/{job_id}</code></td><td>State, progress, timestamps and per-file outcomes.</td></tr>
+<tr><td>DELETE</td><td><code>/jobs/{job_id}</code></td><td>Current status after cancellation attempt.</td></tr>
+<tr><td>GET</td><td><code>/jobs/{job_id}/result</code></td><td>Aggregate result attachment.</td></tr>
+<tr><td>GET</td><td><code>/jobs/{job_id}/items/{index}/result</code></td><td>Completed batch item attachment.</td></tr>
+<tr><td>POST</td><td><code>/files/upload</code></td><td>Legacy upload metadata; does not create a job.</td></tr>
+</tbody></table></div>
+</section>
+<section id="discovery" aria-labelledby="discovery-title">
+<h2 id="discovery-title">Find an operation</h2>
+<p><code>GET /tools</code> returns a <code>tools</code> array. Use entries with <code>available: true</code> and submit the exact <code>operation</code> value. The API retains disabled entries for compatibility; the public tools directory shows only available tools.</p>
+<p>Read <code>supported_pairs</code> for valid output formats by input. Do not assume every listed input works with every output. Entries also contain option names, dependency requirements, size ceilings and documentation references.</p>
+<p><code>GET /conversions</code> accepts four combined filters: <code>q</code> searches converter names and IDs without case sensitivity; <code>input</code> and <code>output</code> match lowercase format identifiers; <code>available=true</code> excludes disabled converters.</p>
+<div class="code-block"><pre><code data-api-example>curl --get \
+  --data-urlencode 'q=srt to vtt' \
+  --data-urlencode 'input=srt' \
+  --data-urlencode 'output=vtt' \
+  --data-urlencode 'available=true' \
+  http://127.0.0.1:8000/api/v1/conversions</code></pre></div>
+<p>Filters affect the <code>converters</code> array only; <code>tools</code> remains the full inventory. Extended converters use <code>input_formats</code> and <code>output_formats</code>. Their operation is <code>extended:ID</code>, for example <code>extended:srt-to-vtt</code>.</p>
+<p><code>GET /capabilities</code> reports extended converters and configured <code>memory_bytes</code>, <code>temporary_bytes</code>, <code>engine_concurrency</code> and <code>isolated_workers</code>.</p>
+</section>
+<section id="request-fields" aria-labelledby="request-fields-title">
+<h2 id="request-fields-title">Uploads and options</h2>
+<p><code>POST /inspect</code> accepts one multipart <code>file</code>. Its response contains <code>name</code>, <code>size</code> in bytes, <code>format</code>, <code>mime</code>, <code>signature</code>, format-specific <code>metadata</code> and compatible <code>conversions</code>. Detection alone does not guarantee a damaged file can be converted.</p>
+<p><code>POST /convert</code> accepts these multipart fields:</p>
+<div class="api-table-wrap" role="region" aria-label="Conversion request fields" tabindex="0"><table class="api-table"><caption>Conversion form fields</caption><thead><tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">Value</th></tr></thead><tbody>
+<tr><td><code>files</code></td><td>Yes</td><td>One file, or repeat the field for a batch.</td></tr>
+<tr><td><code>operation</code></td><td>Yes</td><td>An available registry operation identifier.</td></tr>
+<tr><td><code>options</code></td><td>No</td><td>A JSON object encoded as text; defaults to <code>{}</code>.</td></tr>
+</tbody></table></div>
+<p>Specify <code>output_format</code> explicitly. Image options include <code>quality</code>, <code>width</code>, <code>height</code> and <code>remove_metadata</code>. Transparent input to JPEG requires an explicit background, such as <code>"background":"#ffffff"</code>. Other settings depend on the operation; read its registered options and <a href="/docs/conversion-capabilities.md">format limitations</a>.</p>
+<div class="code-block"><pre><code data-api-example>curl -F 'files=@subtitles.srt' \
+  -F 'operation=extended:srt-to-vtt' \
+  -F 'options={"output_format":"vtt","offset_ms":500}' \
+  http://127.0.0.1:8000/api/v1/convert</code></pre></div>
+<p>The legacy <code>POST /files/upload</code> route stores uploads and returns basic metadata. Its IDs cannot be submitted to <code>/convert</code>. Use direct file uploads for conversion.</p>
+</section>
+<section id="jobs" aria-labelledby="jobs-title">
+<h2 id="jobs-title">Job status and cancellation</h2>
+<p>Status is one of <code>queued</code>, <code>processing</code>, <code>completed</code>, <code>failed</code> or <code>cancelled</code>. <code>progress</code> ranges from 0 to 100; it is not an ETA. A conversion can fail after acceptance, with an HTTP 200 status response reporting <code>status: "failed"</code> and an <code>error</code> message.</p>
+<p>Status responses also include <code>id</code>, <code>operation</code>, <code>result_name</code>, <code>batch_results</code>, <code>created</code>, <code>updated</code> and <code>expires</code>. Timestamps are Unix seconds, possibly fractional. <code>result_name</code> and <code>error</code> can be <code>null</code>.</p>
+<div class="code-block"><pre><code data-api-example>curl -X DELETE http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID</code></pre></div>
+<p>Cancellation returns only the current <code>status</code>. Finished jobs keep their state. Completion can race with cancellation, so use the returned value. There is no resume endpoint.</p>
+</section>
+<section id="batches" aria-labelledby="batches-title">
+<h2 id="batches-title">Batches, partial results and retry</h2>
+<p>Repeat <code>files</code> to apply one operation to several inputs. Override supported settings with <code>options.per_file</code>, keyed by zero-based upload index.</p>
+<div class="code-block"><pre><code data-api-example>curl -F 'files=@first.png' \
+  -F 'files=@second.png' \
+  -F 'operation=image_convert' \
+  -F 'options={"output_format":"webp","per_file":{"1":{"output_format":"png"}}}' \
+  http://127.0.0.1:8000/api/v1/convert</code></pre></div>
+<p>Independent batches return a ZIP of successful outputs. A completed batch can still have failed files: inspect <code>batch_results</code>. Each item includes its zero-based <code>index</code>, <code>name</code>, <code>status</code> and either <code>result_name</code> or <code>error</code>. When some files fail, the ZIP includes <code>conversion-results.json</code>. When all files fail, the job is failed.</p>
+<p>PDF merge, images-to-PDF and ZIP/TAR creation combine inputs into one output instead. To retrieve an individual successful item from an independent batch:</p>
+<div class="code-block"><pre><code data-api-example>curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/items/0/result</code></pre></div>
+<p>Completed items are downloadable during processing and after completion or cancellation, until cleanup. Retry failed items by submitting a new job with the original files and settings. Reindex <code>per_file</code> for the new upload order.</p>
+</section>
+<section id="errors" aria-labelledby="errors-title">
+<h2 id="errors-title">Error responses</h2>
+<div class="code-block"><pre><code>{"error":{"code":"invalid_request","message":"Attach at least one file"}}</code></pre></div>
+<div class="api-table-wrap" role="region" aria-label="API error status codes" tabindex="0"><table class="api-table"><caption>Handled API errors</caption><thead><tr><th scope="col">Status</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td>400</td><td>Invalid fields, unsupported operation/output, content mismatch or inspection failure.</td></tr>
+<tr><td>404</td><td>Unknown job ID.</td></tr>
+<tr><td>409</td><td>Aggregate result or batch item is not ready.</td></tr>
+<tr><td>410</td><td>Job/result expired or aggregate result already removed.</td></tr>
+<tr><td>413</td><td>Request/file size or storage quota exceeded.</td></tr>
+<tr><td>429</td><td>IP request budget exhausted, or conversion queue full.</td></tr>
+<tr><td>500</td><td>Unexpected server failure.</td></tr>
+</tbody></table></div>
+<p>IP-limit errors use <code>rate_limit_exceeded</code>. Other handled errors currently use <code>invalid_request</code>, including queue and server failures; branch on HTTP status. Unmatched routes, unsupported methods and proxy errors can return non-JSON bodies.</p>
+<p>Do not automatically replay conversion submissions after a network failure. The first request may already have created a job; the API has no idempotency-key support.</p>
+</section>
+<section id="rate-limits" aria-labelledby="rate-limits-title">
+<h2 id="rate-limits-title">Rate limits</h2>
+<p>Every API response includes the limit, remaining budget and reset delay. <code>RateLimit-Reset</code> is a delay in seconds, not a Unix timestamp.</p>
+<div class="code-block"><pre><code>HTTP/1.1 429 Too Many Requests
 Retry-After: 42
 RateLimit-Limit: 10
 RateLimit-Remaining: 0
-RateLimit-Reset: 42</code></pre></div><p>The retry delay depends on when the oldest counted request leaves the 60-second window. Invalid API requests also count toward the limit. Opening a new session does not create a new budget for the same IP.</p></article><aside class="api-reference"><h2>Reference</h2><a href="/api/v1/openapi.json">OpenAPI specification <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a><a href="/api/v1/tools">Live tools registry <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a><a href="/api/v1/capabilities">Engine capabilities <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a><a href="/docs/conversion-capabilities.md">Options and limitations <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#arrow"></use></svg></a><a href="/docs/README.md">Operations guide <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#arrow"></use></svg></a><p>Files are processed on this server in temporary workspaces. The same upload and conversion limits apply to the API and the browser.</p></aside></div>
+RateLimit-Reset: 42
+RateLimit-Policy: 10;w=60
+
+{"error":{"code":"rate_limit_exceeded","message":"API limit reached: 10 requests per minute per IP address. Retry after the indicated delay."}}</code></pre></div>
+<p>Wait for <code>Retry-After</code>, then retry the same request. Rejected requests do not extend the sliding window. Queue saturation also returns 429, with a different message and no <code>Retry-After</code>. Back off until queue capacity is available.</p>
+<p>Keep requests available for cancellation and downloads. Clients sharing a public IP share the budget. The browser polls at seven-second intervals when capacity allows and reserves budget for user actions.</p>
+</section>
+<section id="limits" aria-labelledby="limits-title">
+<h2 id="limits-title">File limits and retention</h2>
+<p>Defaults are 250 MiB per file, 20 files per request and one hour retention from job creation. Converters can enforce smaller ceilings. Worker execution defaults to 900 seconds, with bounded memory and temporary storage. Check the deployment configuration and live capabilities for current settings.</p>
+<p>Periodic cleanup removes expired files; aggregate downloads also remove their output when the response closes. Rate counters are per web process and reset on restart. Multi-process deployments need a shared gateway limit for one deployment-wide budget.</p>
+<p>For trusted proxy configuration and the full reference, read the <a href="/docs/api.md">API guide</a> and <a href="/docs/README.md">operations guide</a>.</p>
+</section>
+</article>
+<aside class="api-reference">
+<nav aria-label="On this page"><h2>On this page</h2>
+<a href="#overview">Before you start</a>
+<a href="#quickstart">Quickstart</a>
+<a href="#endpoints">Endpoints</a>
+<a href="#discovery">Discovery</a>
+<a href="#request-fields">Uploads and options</a>
+<a href="#jobs">Job status</a>
+<a href="#batches">Batches and retry</a>
+<a href="#errors">Errors</a>
+<a href="#rate-limits">Rate limits</a>
+<a href="#limits">Limits and retention</a>
+</nav>
+<h2>Reference files</h2>
+<a href="/api/v1/openapi.json">OpenAPI specification</a>
+<a href="/docs/api.md">API guide</a>
+<a href="/docs/conversion-capabilities.md">Options and limitations</a>
+<a href="/docs/README.md">Operations guide</a>
+</aside>
+</div>
 </main>
 <footer class="page-footer"><span>KAKAROT CONVERTER</span><div><a href="/privacy">Privacy</a><a href="/api/v1/capabilities">Engine capabilities</a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer">Source <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></div></footer>
 </div>

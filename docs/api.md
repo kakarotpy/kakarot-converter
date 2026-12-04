@@ -1,57 +1,221 @@
-# API access
+# API documentation
 
-The application exposes its local conversion and inspection engines through `/api/v1`. No account or API key is required. The API has the same content validation, temporary storage and resource limits as the browser workspace.
+The API runs on the application's origin under `/api/v1`. Examples use `http://127.0.0.1:8000`; replace it with your server address. No account or API key is required. Job IDs grant access to status, downloads and cancellation: keep them private. Cross-origin browser access is not configured; use the same origin or a server-side client.
 
-Read `/api/v1/tools` to discover tool operations, input and output formats, options and availability. `/api/v1/conversions` supports `q`, `input`, `output` and `available=true` filters. `/api/v1/capabilities` reports engine dependencies and resource limits. `/api/v1/openapi.json` describes the request and response contract. The `/api` page displays examples using the current server address.
+The readable reference is at `/api`. Import `/api/v1/openapi.json` into an OpenAPI-compatible client for request and response schemas. Opening `/api` does not run a conversion.
+
+## Quickstart
+
+Inspect a file to obtain its content-detected format and compatible operations:
+
+```sh
+curl -F 'file=@source.png' \
+  http://127.0.0.1:8000/api/v1/inspect
+```
+
+Submit the file directly with an `operation` returned by inspection. `options` is a JSON object encoded as a multipart text field, not a JSON request body.
+
+```sh
+curl -F 'files=@source.png' \
+  -F 'operation=image_convert' \
+  -F 'options={"output_format":"webp","quality":82}' \
+  http://127.0.0.1:8000/api/v1/convert
+```
+
+Successful submission returns HTTP `202`:
+
+```json
+{"job_id":"YOUR_JOB_ID","status":"queued"}
+```
+
+Replace `YOUR_JOB_ID` with the returned value. Check status, then download only after `status` becomes `completed`:
+
+```sh
+curl http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID
+curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/result
+```
+
+Honor rate-limit headers between requests. Do not put status requests in a tight loop. The aggregate result is deleted when its download response closes, or expires according to retention settings. Store the downloaded file; later requests can return `410`. A request rejected by the IP limiter does not consume the output.
+
+## Endpoint reference
+
+All paths below are relative to `/api/v1`.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| GET | `/health` | Service status, name and version |
+| GET | `/version` | Application name, version and API version |
+| GET | `/tools` | `tools` array with operation IDs, formats, options and availability |
+| GET | `/formats` | Same `tools` payload as `/tools` |
+| GET | `/conversions` | Filtered extended `converters` plus the full `tools` inventory |
+| GET | `/capabilities` | Extended registry and worker resource limits |
+| GET | `/openapi.json` | OpenAPI 3.1 specification |
+| POST | `/inspect` | Detected format, MIME, signature, metadata and compatible conversions |
+| POST | `/convert` | HTTP `202` with `job_id` and initial `status` |
+| GET | `/jobs/{job_id}` | Job state, progress, timestamps and per-file outcomes |
+| DELETE | `/jobs/{job_id}` | Current `status` after attempting cancellation |
+| GET | `/jobs/{job_id}/result` | Aggregate result attachment |
+| GET | `/jobs/{job_id}/items/{index}/result` | Completed batch item attachment |
+| POST | `/files/upload` | Legacy upload metadata; does not create a job |
+
+### Discovery
+
+`GET /tools` returns both enabled and disabled entries for compatibility with existing API clients. Use entries with `available: true`. The public tools directory displays available tools automatically. Each tool exposes:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name`, `description`, `category` | Identity and display information |
+| `operation` | Exact value to send in the conversion form |
+| `inputs`, `outputs` | Lowercase format identifiers |
+| `supported_pairs` | Input format to valid output format list; do not assume every input/output combination works |
+| `available`, `status` | Runtime capability state |
+| `options` | Registered option names; legacy option examples appear below |
+| `required_dependencies`, `missing_dependencies`, `engine` | Runtime requirements |
+| `max_recommended_input_mb` | Converter input-size ceiling in MiB |
+| `processing_mode`, `documentation` | Execution mode and limitations reference |
+
+`GET /conversions` accepts these optional, combined query parameters:
+
+| Parameter | Example | Behavior |
+| --- | --- | --- |
+| `q` | `srt to vtt` | Case-insensitive search in converter name and ID |
+| `input` | `srt` | Exact lowercase input-format match |
+| `output` | `vtt` | Exact lowercase output-format match |
+| `available` | `true` | Exclude disabled extended converters |
+
+Filters apply to `converters` only. The accompanying `tools` array remains the full inventory. Extended converter entries use `input_formats` and `output_formats`; submit them as `operation=extended:ID`, or copy the corresponding tool's `operation`.
+
+```sh
+curl --get \
+  --data-urlencode 'q=srt to vtt' \
+  --data-urlencode 'input=srt' \
+  --data-urlencode 'output=vtt' \
+  --data-urlencode 'available=true' \
+  http://127.0.0.1:8000/api/v1/conversions
+```
+
+`GET /capabilities` includes `converters` and `resource_limits`: `memory_bytes`, `temporary_bytes`, `engine_concurrency` and `isolated_workers`. Check the running server rather than another deployment's conversion matrix.
+
+### Inspection
+
+`POST /inspect` takes one multipart `file`. It returns `name`, `size` in bytes, `format`, `mime`, `signature`, `metadata` and `conversions`. Compatible conversions include `operation`, valid `outputs`, identity and registered options. Metadata varies by format and can report unavailable fields. Detection identifies content rather than trusting filenames; it does not guarantee a damaged file can be converted.
+
+The inspected upload is removed after the request. Upload it again to `/convert`; inspection does not create a reusable file ID.
+
+### Conversion submission
+
+`POST /convert` accepts:
+
+| Multipart field | Required | Meaning |
+| --- | --- | --- |
+| `files` | Yes | One file, or repeat the field for a batch |
+| `operation` | Yes | An available tool's exact operation identifier |
+| `options` | No | JSON object serialized as text; defaults to `{}` |
+
+Legacy aliases `options_json` and `options.operation` are accepted; prefer the fields above. File IDs from `/files/upload` are not accepted in place of files. HTTP `202` means queued, not converted. Errors can appear later in job status.
+
+Specify `output_format` explicitly. Other options depend on the operation:
+
+| Operation | Example options |
+| --- | --- |
+| `image_convert` | `{"output_format":"webp","quality":82,"width":1200}` |
+| `image_convert` with transparent input to JPEG | `{"output_format":"jpg","background":"#ffffff"}` |
+| `pdf_merge` | `{"output_format":"pdf"}` with at least two PDFs |
+| `text_transform` | `{"output_format":"txt","mode":"upper"}` |
+| `hash` | `{"output_format":"txt","algorithm":"sha256"}` |
+| `extended:srt-to-vtt` | `{"output_format":"vtt","offset_ms":500}` |
+
+Registered options and [conversion limitations](conversion-capabilities.md) describe additional settings and feature-loss acknowledgements. Options cannot make an unavailable engine usable.
+
+### Job status and cancellation
+
+`GET /jobs/{job_id}` returns:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `operation` | Job identity and submitted operation |
+| `status` | `queued`, `processing`, `completed`, `failed` or `cancelled` |
+| `progress` | Integer from 0 to 100; not an ETA |
+| `result_name` | Aggregate filename, or `null` before a result is ready |
+| `error` | Failure/cancellation message, otherwise `null` |
+| `batch_results` | Per-file outcomes for independent batches, otherwise `[]` |
+| `created`, `updated`, `expires` | Unix timestamps in seconds, possibly fractional |
+
+A `completed` independent batch can contain failed items. Inspect `batch_results` before treating every input as successful. Items contain a zero-based `index`, sanitized original `name`, `status` and either `result_name` or `error`.
+
+```sh
+curl -X DELETE http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID
+```
+
+Cancellation affects queued or processing jobs and returns `{"status":"cancelled"}`. Finished jobs retain their existing state. Cancellation can race with completion; use the returned status. Completed batch items remain downloadable until cleanup, including after cancellation. There is no resume or server-side retry endpoint.
+
+### Batches and partial results
+
+Repeat `files` to run one operation on several inputs. `options.per_file` overrides supported settings by zero-based upload index. All files must be accepted by the operation.
+
+```sh
+curl -F 'files=@first.png' \
+  -F 'files=@second.png' \
+  -F 'operation=image_convert' \
+  -F 'options={"output_format":"webp","per_file":{"1":{"output_format":"png"}}}' \
+  http://127.0.0.1:8000/api/v1/convert
+```
+
+Independent batches return a ZIP of successful outputs. If some files fail, the ZIP includes `conversion-results.json`. If all inputs fail, the job is `failed`. PDF merge, images-to-PDF and ZIP/TAR creation combine inputs into one result instead.
+
+Download a completed item while other files run, or after completion/cancellation:
+
+```sh
+curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/items/0/result
+```
+
+Item downloads remain available until retention cleanup. Retry failed inputs with a new `/convert` request containing their original files and settings; reindex `per_file` for the new upload order.
+
+### Legacy upload route
+
+`POST /files/upload` accepts repeated `files` and returns `{"files":[...]}` containing each file's `id`, `name`, `size`, `signature` and `mime`. It stores files until cleanup; it does not create a job or provide a staged conversion workflow. MIME here is filename-derived and signatures are basic. Use `/inspect` for content detection and `/convert` for direct submissions.
+
+## Errors
+
+Handled API errors use this JSON envelope:
+
+```json
+{"error":{"code":"invalid_request","message":"Attach at least one file"}}
+```
+
+| HTTP status | Meaning / action |
+| --- | --- |
+| `400` | Invalid fields, unsupported operation/output, content mismatch or inspection failure; correct the request |
+| `404` | Unknown job ID |
+| `409` | Aggregate result or batch item is not ready |
+| `410` | Job/result expired or aggregate result already removed |
+| `413` | Request/file size or storage quota exceeded |
+| `429` with `Retry-After` | Shared IP budget exhausted; wait before retrying |
+| `429` without `Retry-After` | Conversion queue full; back off until capacity is available |
+| `500` | Unexpected server failure |
+
+Except for IP limiting (`rate_limit_exceeded`), handled errors currently use `invalid_request`, including queue and server failures; branch on HTTP status. Unmatched routes, unsupported methods and proxy-generated errors can return non-JSON bodies. Conversion failure after acceptance appears as `status: "failed"` in an HTTP `200` status response.
 
 ## Rate limit
 
-Every request under `/api/` consumes the same IP budget: **10 requests in a sliding 60-second window**. This includes metadata endpoints, uploads, inspection, job submission, job status, downloads, cancellation, invalid requests and different browser sessions from the same IP. Requests rejected by the limiter do not extend the window. Pages such as `/api`, `/tools` and static assets do not consume it.
-
-API responses include:
+Every request under `/api/` consumes one shared IP budget: **10 requests in a sliding 60-second window**. Discovery, uploads, inspection, submissions, polling, downloads, cancellation and invalid requests count. Rejected requests do not extend the window. HTML pages such as `/api` and static documentation do not count.
 
 | Header | Meaning |
 | --- | --- |
 | `RateLimit-Limit` | Maximum requests in the window: 10 |
 | `RateLimit-Remaining` | Requests remaining after this attempt |
-| `RateLimit-Reset` | Seconds until the oldest counted request expires |
+| `RateLimit-Reset` | Seconds until the oldest counted request expires; not a Unix timestamp |
 | `RateLimit-Policy` | `10;w=60` |
-| `Retry-After` | Included on rate-limit HTTP 429 responses; seconds to wait |
+| `Retry-After` | On IP-limit HTTP `429`: seconds to wait |
 
-On exhaustion, the API returns HTTP `429` and an error object with `code: "rate_limit_exceeded"`. Wait for `Retry-After`, then retry the same request. Remaining capacity can change if another client shares your public IP. Queue saturation can also return HTTP `429`, with a separate message and without the IP limiter's `Retry-After` header.
+Wait for `Retry-After` and retry the same request after an IP-limit rejection. Rate-limited downloads do not delete results. Keep capacity for cancellation and downloads. The browser polls active jobs at seven-second intervals when capacity allows and reserves requests for user actions. Clients on the same public IP share capacity. Do not automatically replay a conversion POST after a network failure: it may already have created a job, and the API has no idempotency-key support.
 
-Pace status polling and keep capacity for cancellation and result downloads. The browser polls active jobs at seven-second intervals when capacity allows, pauses when the budget approaches its reserve, and retries rate-limited API requests. Larger file batches can pause between inspection requests. A rate-limited download does not delete its result; retry after the indicated delay, within the configured result retention period.
+## File limits and retention
 
-## Inspect, convert and download
-
-Examples use the default development address. Substitute your deployment's origin.
-
-```sh
-curl http://127.0.0.1:8000/api/v1/tools
-curl -F 'file=@source.png' http://127.0.0.1:8000/api/v1/inspect
-curl -F 'files=@source.png' \
-  -F 'operation=image_convert' \
-  -F 'options={"output_format":"webp"}' \
-  http://127.0.0.1:8000/api/v1/convert
-```
-
-The submission returns HTTP `202` and a `job_id`. Use that ID to read status and retrieve the result:
-
-```sh
-curl http://127.0.0.1:8000/api/v1/jobs/JOB_ID
-curl -OJ http://127.0.0.1:8000/api/v1/jobs/JOB_ID/result
-```
-
-Completed jobs expose a result filename. Independent batch jobs return a ZIP with per-file outcomes, including failures. Download a successful batch item through `/api/v1/jobs/JOB_ID/items/INDEX/result`, using the item's index from the status response. Results remain subject to automatic cleanup and retention limits.
-
-Cancel queued or processing jobs with:
-
-```sh
-curl -X DELETE http://127.0.0.1:8000/api/v1/jobs/JOB_ID
-```
+Defaults: 250 MiB per file, 20 files per request and one hour retention from job creation. Converters can enforce smaller ceilings. Worker execution defaults to 900 seconds with bounded memory and temporary storage. Operators can change these settings; check deployment configuration, `/capabilities`, and each tool's size limit. Periodic cleanup means storage deletion can lag expiry. Aggregate downloads also remove outputs when their response closes.
 
 ## Proxy deployment
 
-The connection IP is used by default. Arbitrary `X-Forwarded-For` values cannot create a fresh budget. For a known, controlled reverse-proxy chain, set `KAKAROT_TRUSTED_PROXY_HOPS` to its exact hop count, from 1 to 5. The default `0` trusts no forwarding proxies. The trusted chain must sanitize forwarding headers, and the application must not be directly reachable around it. Only client-IP forwarding is enabled; host, scheme and port headers are not trusted by this setting.
+The connection IP is used by default. Arbitrary `X-Forwarded-For` values cannot create a fresh budget. Behind a controlled reverse-proxy chain, set `KAKAROT_TRUSTED_PROXY_HOPS` to its exact hop count, from 1 to 5. Default `0` trusts no proxies. The trusted chain must sanitize forwarding headers and prevent direct access to the application. Only client-IP forwarding is enabled by this setting.
 
-The limiter is thread-safe and uses monotonic time. It tracks at most 10,000 active IP buckets, removes expired buckets and denies new addresses if that storage is full. Counters are process-local and reset on restart. The supplied container runs one web process; multiple web processes need a shared gateway limit to enforce one budget across the deployment.
+The thread-safe limiter tracks at most 10,000 active IP buckets, removes expired buckets and denies new addresses when full. Counters are process-local and reset on restart. The supplied container runs one web process; multiple processes need a shared gateway limit to enforce one deployment-wide budget.

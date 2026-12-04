@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T11:22:59.126956+00:00",
+  "generated_at": "2026-12-04T12:48:53.802335+00:00",
   "behavior_checks": {
     "status": "passed",
     "engine": "V8",
@@ -28,9 +28,12 @@
       "/docs",
       "/privacy"
     ],
-    "asset_references": 256,
+    "asset_references": 251,
     "conversion_workspace_route": "/convert",
-    "availability_selector": false
+    "availability_selector": false,
+    "checked_at": "2026-12-04T12:48:53.802335+00:00",
+    "api_documentation_anchors": "passed",
+    "aria_heading_references": "passed"
   },
   "browser_checks": {
     "status": "not-run",

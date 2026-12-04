@@ -54,7 +54,7 @@ The base image installs Python dependencies. Optional native engines are not ins
 
 ## API
 
-Open `/api` for request examples or `/api/v1/openapi.json` for the machine-readable specification. No API key is required. All `/api/` endpoints share **10 requests per sliding 60-second window per IP address**, including discovery, inspection, job submission, polling, cancellation and downloads. API responses include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds). Exhausted clients receive HTTP `429` with `Retry-After`; wait for that delay before retrying. Invalid API requests also consume the budget. HTML pages and static assets do not count.
+Open `/api` for the endpoint reference, multipart request examples, job states, batch downloads, error responses and rate limits. Read the [API guide](docs/api.md) or import `/api/v1/openapi.json` for request and response schemas. No API key is required. All `/api/` endpoints share **10 requests per sliding 60-second window per IP address**, including discovery, inspection, job submission, polling, cancellation and downloads. API responses include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds). Exhausted clients receive HTTP `429` with `Retry-After`; wait for that delay before retrying. Invalid API requests also consume the budget. HTML pages and static assets do not count.
 
 The browser schedules requests against these headers, retries rate-limited requests, and reserves capacity during polling for cancellation and downloads. Large batches may pause during format detection to respect the limit. External clients must also pace polling and leave capacity for result downloads.
 
