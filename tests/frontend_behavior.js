@@ -1,0 +1,328 @@
+async function runFrontendChecks(sources) {
+  const QueryParams = typeof URLSearchParams !== 'undefined' ? URLSearchParams : class {
+    constructor(query) { this.entries = query.replace(/^\?/, '').split('&').filter(Boolean).map(part => part.split('=').map(value => decodeURIComponent(value.replace(/\+/g, ' ')))); }
+    get(name) { return this.entries.find(entry => entry[0] === name)?.[1] ?? null; }
+  };
+  const passed = [];
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+
+  function environment() {
+    const nodes = new Map();
+    const selectors = new Map();
+    const timers = [];
+    const storage = new Map();
+    let now = 0;
+    class Element {
+      constructor(tag = 'div') {
+        this.tagName = tag;
+        this.value = '';
+        this.textContent = '';
+        this.innerHTML = '';
+        this.children = [];
+        this.attributes = {};
+        this.events = {};
+        this.parts = {};
+        this.dataset = {};
+        this.style = {};
+        this.files = [];
+        this.hidden = false;
+        this.disabled = false;
+        this.classes = new Set();
+        this.classList = {
+          add: name => this.classes.add(name),
+          remove: name => this.classes.delete(name),
+          toggle: (name, force) => {
+            const enabled = force === undefined ? !this.classes.has(name) : force;
+            enabled ? this.classes.add(name) : this.classes.delete(name);
+            return enabled;
+          }
+        };
+      }
+      setAttribute(name, value) { this.attributes[name] = value; }
+      getAttribute(name) { return this.attributes[name]; }
+      addEventListener(type, handler) { (this.events[type] ||= []).push(handler); }
+      async fire(type, event = {}) {
+        const payload = {target: this, preventDefault() {}, ...event};
+        for (const handler of this.events[type] || []) await handler(payload);
+      }
+      querySelector(selector) {
+        if (this.parts[selector]) return this.parts[selector];
+        if (selector === 'span' || selector === 'use' || selector === 'button[type="submit"]') return this.parts[selector] = new Element(selector);
+        if (selector.startsWith('.')) return this.children.find(child => child.className === selector.slice(1)) || null;
+        return null;
+      }
+      querySelectorAll() { return []; }
+      append(...children) {
+        for (const child of children) {
+          child.parentElement = this;
+          this.children.push(child);
+          if (child.id) nodes.set(`#${child.id}`, child);
+        }
+      }
+      replaceChildren(...children) { this.children = []; this.append(...children); }
+      insertAdjacentHTML(position, content) { this.innerHTML += content; }
+      remove() { this.parentElement.children = this.parentElement.children.filter(child => child !== this); }
+      focus() { this.focused = true; }
+      click() { return this.fire('click'); }
+      reportValidity() { return true; }
+    }
+    const node = selector => {
+      if (!nodes.has(selector)) nodes.set(selector, new Element());
+      return nodes.get(selector);
+    };
+    const document = {
+      documentElement: new Element('html'),
+      querySelector: selector => selector === '#batch-results' ? nodes.get(selector) || null : node(selector),
+      querySelectorAll: selector => selectors.get(selector) || [],
+      createElement: tag => new Element(tag),
+      addEventListener(type, handler) { node('document').addEventListener(type, handler); }
+    };
+    const window = {
+      KakarotUI: {icon: name => `<svg data-icon="${name}"></svg>`},
+      matchMedia: () => ({addEventListener() {}})
+    };
+    const location = {search: '', origin: 'https://converter.test'};
+    const localStorage = {getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value)};
+    class FormData {
+      constructor() { this.fields = []; }
+      append(name, value) { this.fields.push([name, value]); }
+      get(name) { return this.fields.find(item => item[0] === name)?.[1] ?? null; }
+      getAll(name) { return this.fields.filter(item => item[0] === name).map(item => item[1]); }
+    }
+    const setTimeout = (callback, milliseconds) => { timers.push({callback, milliseconds}); return timers.length; };
+    const Date = {now: () => now};
+    const response = (payload, status = 200, headers = {}) => ({ok: status >= 200 && status < 300, status, json: async () => payload, headers: {get: name => headers[name] ?? null, has: name => headers[name] !== undefined}});
+    function execute(file, exports = '') {
+      const fetch = (...args) => window.KakarotUI.apiFetch(...args);
+      return new Function('document', 'window', 'localStorage', 'location', 'URLSearchParams', 'FormData', 'setTimeout', 'fetch', 'Date', `${sources[file]}\n${exports}`)(document, window, localStorage, location, QueryParams, FormData, setTimeout, window.rawFetch || fetch, Date);
+    }
+    const advance = milliseconds => {
+      now += milliseconds;
+      const timer = timers.shift();
+      check(Boolean(timer), 'Expected a scheduled retry');
+      timer.callback();
+    };
+    return {node, nodes, selectors, document, window, location, storage, timers, response, execute, advance, Element};
+  }
+
+  {
+    const env = environment();
+    const themeButtons = [env.node('#theme-toggle'), env.node('#mobile-theme-toggle')];
+    env.selectors.set('#theme-toggle, #mobile-theme-toggle', themeButtons);
+    env.storage.set('kakarot-theme', 'dark');
+    env.node('#mobile-nav').hidden = true;
+    env.execute('site.js');
+    check(env.document.documentElement.dataset.theme === 'dark', 'Saved theme must be restored');
+    await themeButtons[0].click();
+    check(env.storage.get('kakarot-theme') === 'light', 'Theme toggle must persist the selection');
+    check(themeButtons[1].getAttribute('aria-pressed') === 'false', 'Mobile theme must stay synchronized');
+    await env.node('#menu-toggle').click();
+    check(!env.node('#mobile-nav').hidden, 'Mobile navigation must open');
+    await env.node('document').fire('keydown', {key: 'Escape'});
+    check(env.node('#mobile-nav').hidden && env.node('#menu-toggle').focused, 'Escape must close navigation and restore focus');
+    passed.push('Theme persistence and keyboard navigation');
+  }
+
+  {
+    const env = environment();
+    let calls = 0;
+    env.window.rawFetch = async () => env.response({}, 200, {'RateLimit-Remaining': String(calls++ ? 9 : 0), 'RateLimit-Reset': '5'});
+    env.execute('site.js');
+    await env.window.KakarotUI.apiFetch('/api/v1/tools');
+    const pending = env.window.KakarotUI.apiFetch('/api/v1/health');
+    await flush();
+    check(calls === 1 && env.timers[0].milliseconds === 5100, 'Exhausted budget must delay the next request');
+    env.advance(5100);
+    await pending;
+    check(calls === 2, 'Queued request must resume after the reset');
+    passed.push('Proactive API budget handling');
+  }
+
+  {
+    const env = environment();
+    const options = {method: 'POST', body: {file: 'fixture'}};
+    const calls = [];
+    env.window.rawFetch = async (url, settings) => {
+      calls.push({url, settings});
+      return calls.length === 1 ? env.response({}, 429, {'Retry-After': '3', 'RateLimit-Remaining': '0', 'RateLimit-Reset': '3'}) : env.response({job_id: 'test'}, 202);
+    };
+    env.execute('site.js');
+    const pending = env.window.KakarotUI.apiFetch('/api/v1/convert', options);
+    await flush();
+    check(calls.length === 1 && env.timers[0].milliseconds === 3100, '429 must honor Retry-After');
+    env.advance(3100);
+    check((await pending).status === 202, 'Rate-limited upload must be retried');
+    check(calls[1].settings === options, 'Retry must preserve the upload and request method');
+    passed.push('429 retry with unchanged upload');
+  }
+
+  {
+    const env = environment();
+    const calls = [];
+    let active = true;
+    env.window.rawFetch = async url => { calls.push(url); return env.response({}, 200, {'RateLimit-Remaining': '2', 'RateLimit-Reset': '10'}); };
+    env.execute('site.js');
+    await env.window.KakarotUI.apiFetch('/api/v1/tools');
+    const poll = env.window.KakarotUI.apiFetch('/api/v1/jobs/test', {}, {reserve: 2, active: () => active}).catch(error => error.message);
+    await flush();
+    await env.window.KakarotUI.apiFetch('/api/v1/jobs/test', {method: 'DELETE'});
+    check(calls.length === 2, 'A waiting status poll must leave cancellation usable');
+    active = false;
+    env.advance(10100);
+    check(await poll === 'Request superseded', 'Superseded queued requests must not run');
+    passed.push('Reserved capacity for cancellation and stale-request handling');
+  }
+
+  const tools = [
+    {id: 'image-convert', operation: 'image_convert', name: 'Image converter', description: 'Convert images', category: 'Image tools', available: true, inputs: ['png', 'jpg'], outputs: ['webp', 'png']},
+    {id: 'epub-to-pdf', operation: 'extended:epub-to-pdf', name: 'EPUB to PDF', description: 'Convert ebooks', category: 'Ebooks', available: false, inputs: ['epub'], outputs: ['pdf'], missing_dependencies: ['calibre']},
+    {id: 'csv-to-parquet', operation: 'extended:csv-to-parquet', name: 'CSV to Parquet', description: 'Convert tables', category: 'Scientific data', available: true, inputs: ['csv'], outputs: ['parquet']}
+  ];
+
+  {
+    const env = environment();
+    env.node('#availability-filter').value = 'available';
+    env.window.KakarotUI.apiFetch = async () => env.response({tools});
+    const api = env.execute('directory.js', 'return {render};');
+    await flush();
+    check(env.node('#directory-count').textContent === '2 tools available', 'Directory must default to available converters');
+    check(!env.node('#directory-grid').innerHTML.includes('EPUB to PDF'), 'Unavailable tools must not appear as usable');
+    env.node('#availability-filter').value = 'all';
+    env.node('#directory-search').value = 'EPUB to PDF';
+    api.render();
+    check(env.node('#directory-grid').innerHTML.includes('Requires calibre'), 'Unavailable result must state its dependency');
+    env.node('#availability-filter').value = 'available';
+    env.node('#directory-search').value = '';
+    env.node('#category-filter').value = 'Scientific data';
+    env.node('#input-filter').value = 'csv';
+    env.node('#output-filter').value = 'parquet';
+    api.render();
+    check(env.node('#directory-count').textContent === '1 tool available', 'Combined category and format filtering must work');
+    env.node('#output-filter').value = 'png';
+    api.render();
+    check(env.node('#directory-grid').innerHTML.includes('No tools match'), 'Empty searches need an explicit state');
+    await env.node('#reset-filters').click();
+    check(env.node('#directory-count').textContent === '2 tools available', 'Reset must restore available tools');
+    passed.push('Directory availability, search, combined filters and reset');
+  }
+
+  function workspace(fetchHandler = null) {
+    const env = environment();
+    const tabs = [env.node('#convert-tab'), env.node('#tools-tab')];
+    tabs[0].dataset.view = 'convert';
+    tabs[1].dataset.view = 'tools';
+    env.selectors.set('.tab', tabs);
+    env.window.KakarotUI.apiFetch = fetchHandler || (async () => env.response({tools}));
+    const api = env.execute('app.js', 'return {state, matchingTools, setFiles, collectOptions, startJob, pollJob, cancelJob, activateTab};');
+    return {...env, api, tabs};
+  }
+
+  {
+    const env = workspace();
+    await flush();
+    env.api.state.detections = [
+      {conversions: [{operation: 'image_convert', outputs: ['webp', 'png']}]},
+      {conversions: [{operation: 'image_convert', outputs: ['png']}, {operation: 'extended:epub-to-pdf', outputs: ['pdf']}]}
+    ];
+    const matches = env.api.matchingTools();
+    check(matches.length === 1 && matches[0].outputs.join() === 'png', 'Batch compatibility must intersect actual per-file targets');
+    env.api.state.detections[1].conversions = [];
+    check(!env.api.matchingTools().length, 'A batch cannot offer a converter that rejects one file');
+    await env.tabs[0].fire('keydown', {key: 'ArrowRight'});
+    check(env.node('#convert-view').hidden && !env.node('#tools-view').hidden, 'Keyboard navigation must switch tab panels');
+    check(env.tabs[1].getAttribute('aria-selected') === 'true' && env.tabs[1].focused, 'Selected tab must be announced and focused');
+    let releaseRegistry;
+    let inspections = 0;
+    const pending = workspace(async url => {
+      if (url === '/api/v1/tools') return new Promise(resolve => { releaseRegistry = resolve; });
+      inspections++;
+      return env.response({format: 'png', signature: 'png-signature', metadata: {}, conversions: [{operation: 'image_convert', outputs: ['png']}]});
+    });
+    pending.api.setFiles([{name: 'fixture.png', size: 12}]);
+    await flush();
+    releaseRegistry(env.response({tools}));
+    await flush();
+    check(inspections === 1 && !pending.node('#convert-button').disabled, 'Late registry loading must update compatibility without repeating file uploads');
+    passed.push('Batch compatibility, late registry loading and accessible tabs');
+  }
+
+  {
+    const env = workspace();
+    await flush();
+    const files = [{name: '<script>.png', size: 20}, {name: 'bad.png', size: 15}];
+    const submitted = [];
+    let attempts = 0;
+    env.window.KakarotUI.apiFetch = async (url, options = {}) => {
+      if (url === '/api/v1/inspect') return env.response({format: 'png', signature: 'png-signature', metadata: {width: 3, height: 2}, conversions: [{operation: 'image_convert', outputs: ['webp', 'png']}]});
+      if (url === '/api/v1/convert') { submitted.push(options.body); attempts++; return env.response({job_id: `job-${attempts}`}, 202); }
+      return env.response({status: 'completed', progress: 100, result_name: 'result.zip', batch_results: attempts === 1 ? [{index: 0, name: files[0].name, status: 'completed'}, {index: 1, name: files[1].name, status: 'failed'}] : [{index: 0, name: files[1].name, status: 'completed'}]});
+    };
+    env.api.setFiles(files);
+    await flush();
+    check(env.node('#file-list').innerHTML.includes('&lt;script&gt;'), 'Uploaded filenames must be escaped');
+    env.api.state.selected = {...tools[0], outputs: ['webp', 'png']};
+    const perFile = new env.Element('select');
+    perFile.dataset.fileIndex = '1';
+    perFile.value = 'png';
+    env.selectors.set('[data-file-index]', [perFile]);
+    await env.api.startJob();
+    await flush();
+    check(env.api.state.failedFiles[0] === files[1], 'Only failed files should be queued for retry');
+    check(!env.node('#download-link').hidden && env.node('#download-link').href.includes('job-1'), 'Successful partial batch needs a result download');
+    check(!env.node('#retry-button').hidden && !env.api.state.busy, 'Failed-file retry must become usable');
+    await env.api.startJob(true);
+    await flush();
+    check(submitted[1].getAll('files').length === 1 && submitted[1].getAll('files')[0] === files[1], 'Retry must upload only the failed file');
+    check(JSON.parse(submitted[1].get('options')).per_file['0'].output_format === 'png', 'Retry must preserve and reindex individual output settings');
+    passed.push('File detection, safe filenames, partial results and failed-file retry');
+  }
+
+  {
+    const env = workspace();
+    await flush();
+    env.api.state.files = [{name: 'source.png', size: 20}];
+    env.api.state.selected = tools[0];
+    env.api.state.detections = [{conversions: [{operation: 'image_convert', outputs: ['webp']}]}];
+    env.window.KakarotUI.apiFetch = async (url, options = {}) => env.response(options.method === 'DELETE' ? {status: 'cancelled'} : url === '/api/v1/convert' ? {job_id: 'job-cancel'} : {status: 'processing', progress: 5, batch_results: []});
+    await env.api.startJob();
+    await flush();
+    check(env.api.state.busy && env.node('#file-input').disabled, 'Active conversion must keep files stable');
+    await env.api.cancelJob();
+    check(!env.api.state.busy && env.api.state.job === null && !env.node('#file-input').disabled, 'Cancellation must unlock the workspace and stop stale polling');
+    check(env.node('.progress-track').getAttribute('aria-valuenow') === '100', 'Progress must be available to assistive technology');
+    passed.push('Cancellation, upload protection and progress accessibility');
+  }
+
+  {
+    const env = environment();
+    env.node('#inspect-metadata').parentElement = new env.Element();
+    env.node('#inspect-file').files = [{name: 'fixture.png'}];
+    const metadata = {title: '<img src=x onerror=alert(1)>', description: 'x'.repeat(300)};
+    env.window.KakarotUI.apiFetch = async () => env.response({format: 'png', mime: 'image/png', signature: 'png-signature', size: 42, metadata, conversions: []});
+    env.execute('inspector.js');
+    await env.node('#inspect-form').fire('submit');
+    check(!env.node('#inspect-result').hidden, 'Successful inspection must show results');
+    check(env.node('#inspect-metadata').children[1].textContent === metadata.title, 'Untrusted metadata must be text, not HTML');
+    check(env.node('#inspect-metadata').children[3].textContent.length === 300, 'Metadata must not be silently truncated');
+    check(env.node('#inspect-conversions').children[0].textContent.includes('No available conversion'), 'Unsupported files need an explicit conversion state');
+    env.window.KakarotUI.apiFetch = async () => env.response({error: {message: 'Unsupported file'}}, 400);
+    await env.node('#inspect-form').fire('submit');
+    check(env.node('#inspect-result').hidden && env.node('#inspect-message').textContent === 'Unsupported file', 'Inspection failure must hide stale results and explain the error');
+    check(!env.node('#inspect-file').disabled, 'Failed inspection must leave file selection usable');
+    passed.push('Inspector metadata integrity, safe rendering and failure handling');
+  }
+  return passed;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {runFrontendChecks};
+  if (require.main === module) {
+    const fs = require('node:fs');
+    const sources = Object.fromEntries(['site.js', 'app.js', 'directory.js', 'inspector.js'].map(file => [file, fs.readFileSync(`frontend/static/${file}`, 'utf8')]));
+    runFrontendChecks(sources).then(results => {
+      for (const result of results) console.log(`PASS ${result}`);
+      console.log(`${results.length} frontend behavior checks passed`);
+    }).catch(error => { console.error(error); process.exitCode = 1; });
+  }
+}

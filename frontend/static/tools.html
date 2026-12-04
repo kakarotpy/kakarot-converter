@@ -1,1 +1,51 @@
-<!doctype html><html lang="en" data-type="software" data-radius="small" data-buttons="solid"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="page-type" content="software"><meta name="site-kind" content="software"><title>Tools directory — KAKAROT CONVERTER</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"><link rel="stylesheet" href="/static/styles.css"></head><body><header class="site-header"><div class="wrap nav-wrap"><a class="brand" href="/"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a><nav><a href="/tools">Tools</a><a href="/inspect">Inspect a file</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer">GitHub <i class="fa-solid fa-arrow-up-right-from-square"></i></a></nav><div class="nav-actions"><button class="icon-button" id="theme-toggle" aria-label="Switch theme"><i class="fa-solid fa-moon"></i></button><button class="menu-button" id="menu-toggle" aria-label="Open navigation" aria-expanded="false"><i class="fa-solid fa-bars"></i></button><a class="button button-dark compact" href="/convert">Start converting <i class="fa-solid fa-arrow-right"></i></a></div></div><div class="mobile-nav" id="mobile-nav"><a href="/tools">Tools</a><a href="/inspect">Inspect a file</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer">GitHub source</a><a href="/convert">Start converting</a></div></header><main><section class="subpage-hero wrap"><p class="eyebrow">Conversion registry</p><h1>Start with a format or an outcome.</h1><p>Search available conversion paths, then choose a file to see compatible tools and settings.</p></section><section class="directory-page wrap"><div class="directory-filters"><div class="tool-search"><i class="fa-solid fa-magnifying-glass"></i><input id="directory-search" placeholder="Search a tool or format" aria-label="Search tools"></div><label class="field"><span>Category</span><select id="category-filter"><option value="">All categories</option></select></label><label class="field"><span>Input format</span><select id="input-filter"><option value="">Any input</option></select></label><label class="field"><span>Output format</span><select id="output-filter"><option value="">Any output</option></select></label></div><p id="directory-count" class="directory-count" role="status"></p><div id="directory-grid" class="directory-grid"></div></section></main><footer class="site-footer"><div class="wrap footer-bottom"><span>© 2026 KAKAROT CONVERTER</span><span>Apache License 2.0</span></div></footer><script src="/static/site.js"></script><script src="/static/directory.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Search the live conversion registry by task, category and format. See which engines are available.">
+<meta name="theme-color" content="#f3f1eb">
+<meta name="color-scheme" content="light dark">
+<title>All tools — KAKAROT CONVERTER</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/site.js" defer></script>
+<script src="/static/directory.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<aside class="sidebar" aria-label="Application navigation">
+<a class="brand" href="/" aria-label="Kakarot Converter home"><span class="brand-mark">K</span><span>Kakarot<span class="brand-subtitle">Converter</span></span></a>
+<nav class="primary-nav" aria-label="Workspace"><a href="/"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Overview</span></a>
+<a href="/convert"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#swap"></use></svg><span>Convert files</span></a>
+<a href="/tools" aria-current="page"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg><span>All tools</span></a>
+<a href="/inspect"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg><span>File inspector</span></a></nav>
+<div class="sidebar-resources"><p class="nav-label">Project</p><nav class="secondary-nav" aria-label="Project"><a href="/api"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg><span>API access</span></a>
+<a href="/docs"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#book"></use></svg><span>Documentation</span></a>
+<a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
+<a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#github"></use></svg><span>GitHub</span><svg class="icon nav-external" aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></nav></div>
+<div class="sidebar-bottom"><span>Open source · Apache 2.0</span><button class="theme-button" id="theme-toggle" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span id="theme-label">Dark theme</span></button></div>
+</aside>
+<div class="app-layout">
+<header class="topbar"><a class="mobile-brand" href="/">Kakarot Converter</a><div class="breadcrumb"><span>Workspace</span><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#chevron"></use></svg><span>All tools</span></div><div class="topbar-actions"><a class="topbar-link" href="/api">API access <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg></a><button class="icon-button menu-button" id="menu-toggle" type="button" aria-label="Open navigation" aria-controls="mobile-nav" aria-expanded="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#menu"></use></svg></button></div></header>
+<nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden><a href="/"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Overview</span></a>
+<a href="/convert"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#swap"></use></svg><span>Convert files</span></a>
+<a href="/tools" aria-current="page"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg><span>All tools</span></a>
+<a href="/inspect"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg><span>File inspector</span></a><a href="/api"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg><span>API access</span></a>
+<a href="/docs"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#book"></use></svg><span>Documentation</span></a>
+<a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
+<a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><button id="mobile-theme-toggle" class="theme-button" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span>Dark theme</span></button></nav>
+<main class="page" id="main" tabindex="-1">
+<div class="page-heading"><div><h1>All tools</h1><p>Search conversions by task, source format or output format.</p></div></div>
+<section class="panel directory-panel" aria-label="Tools directory">
+<div class="directory-toolbar"><label class="field search-field" for="directory-search"><span>Search tools</span><div class="search-input"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#search"></use></svg><input id="directory-search" type="search" placeholder="Search EPUB to PDF, fonts, CSV…"></div></label><label class="field" for="availability-filter"><span>Availability</span><select id="availability-filter"><option value="available">Available on this server</option><option value="all">All registered tools</option><option value="unavailable">Needs an engine</option></select></label></div>
+<div class="directory-filters"><label class="field" for="category-filter"><span>Category</span><select id="category-filter"><option value="">All categories</option></select></label><label class="field" for="input-filter"><span>Input format</span><select id="input-filter"><option value="">Any input</option></select></label><label class="field" for="output-filter"><span>Output format</span><select id="output-filter"><option value="">Any output</option></select></label><button class="text-link reset-filters" id="reset-filters" type="button">Reset filters</button></div>
+<div class="directory-summary"><p id="directory-count" class="directory-count" role="status">Loading conversion tools…</p><a class="text-link" href="/api/v1/capabilities">Engine report <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></div>
+<div class="table-container"><table class="tools-table"><caption class="sr-only">Conversion tools and their availability on this server</caption><thead><tr><th scope="col">Conversion</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Availability</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody id="directory-grid"></tbody></table></div>
+</section>
+
+</main>
+<footer class="page-footer"><span>KAKAROT CONVERTER</span><div><a href="/privacy">Privacy</a><a href="/api/v1/capabilities">Engine capabilities</a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer">Source <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></div></footer>
+</div>
+</body>
+</html>

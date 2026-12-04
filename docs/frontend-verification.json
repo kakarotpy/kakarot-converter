@@ -1,0 +1,38 @@
+{
+  "generated_at": "2026-12-04 11:18:01 UTC",
+  "behavior_checks": {
+    "status": "passed",
+    "engine": "V8",
+    "groups": 9,
+    "checks": [
+      "Theme persistence and keyboard navigation",
+      "Proactive API budget handling",
+      "429 retry with unchanged upload",
+      "Reserved capacity for cancellation and stale-request handling",
+      "Directory availability, search, combined filters and reset",
+      "Batch compatibility, late registry loading and accessible tabs",
+      "File detection, safe filenames, partial results and failed-file retry",
+      "Cancellation, upload protection and progress accessibility",
+      "Inspector metadata integrity, safe rendering and failure handling"
+    ]
+  },
+  "html_asset_checks": {
+    "status": "passed",
+    "pages": [
+      "/",
+      "/convert",
+      "/tools",
+      "/inspect",
+      "/api",
+      "/about",
+      "/docs",
+      "/privacy"
+    ],
+    "asset_references": 256
+  },
+  "browser_checks": {
+    "status": "not-run",
+    "reason": "Node fails native linker startup; no browser executable is available. Layout, screenshots and the design-taste browser gate could not run."
+  },
+  "dependencies_installed": false
+}

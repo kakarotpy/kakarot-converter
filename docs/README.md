@@ -12,6 +12,12 @@ Pillow handles raster images. pypdf handles PDF page and metadata operations. py
 
 Run behind HTTPS with a reverse proxy that limits request bodies and sets the public host. Mount a private volume for `KAKAROT_DATA_DIR`. Use a non-development secret, a dedicated OS user, a process supervisor, and a cleanup schedule. Keep optional conversion binaries patched. Do not mount application source directories read-write into a worker container.
 
+## API access and limits
+
+The `/api` page documents API access, with a machine-readable specification at `/api/v1/openapi.json`. All `/api/` requests share a limit of 10 per IP in a sliding 60-second window. This includes GET, POST, DELETE, polling and downloads. Invalid requests count. HTTP `429` responses include `Retry-After`; API responses include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Do not poll faster than the remaining budget permits. The browser respects these headers automatically. See [API details](api.md).
+
+The connection IP is authoritative by default. `KAKAROT_TRUSTED_PROXY_HOPS=0` ignores arbitrary `X-Forwarded-For` values. Set an exact trusted proxy hop count only behind a controlled proxy chain that sanitizes forwarding headers and prevents direct access to the application. The in-memory limiter holds at most 10,000 active client buckets, expires inactive buckets, and denies new addresses when capacity is full. Limits are process-local and reset on restart; use one web process as in the shipped container, or enforce an equivalent shared limit at a trusted gateway for a multi-process deployment.
+
 ## API lifecycle
 
 Submit `multipart/form-data` to `/api/v1/convert` with one or more `files`, an `operation`, and a JSON `options` field. The response includes a random `job_id`. Poll `/api/v1/jobs/{job_id}` and download a completed result from `/api/v1/jobs/{job_id}/result`. Delete queued or processing jobs with `DELETE /api/v1/jobs/{job_id}`.
@@ -27,3 +33,5 @@ Generate the runtime report with `python scripts/generate_conversion_matrix.py`.
 ## Regression tests
 
 The original API assertions remain in `tests/test_api.py`. Its polling helper now allows 30 seconds instead of 1.5 seconds because each asynchronous job starts an isolated Python process; startup on Android shared storage can exceed the historical polling window. This changes the test wait, not the API job contract. The generated test summary records skips separately from successful conversions.
+
+The conversion regression tests use a larger test-only request budget so their rapid job polling measures converter behavior. `tests/test_rate_limit.py` restores the production limit of 10 and verifies actual request handling, timing, IP separation, concurrency, forwarded-header behavior and a conversion download after budget recovery.

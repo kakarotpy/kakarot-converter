@@ -1,25 +1,47 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="small" data-buttons="solid">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Identify a file from its contents and inspect supported conversion paths.">
+<meta name="description" content="Inspect actual file signatures, metadata and compatible conversion targets.">
+<meta name="theme-color" content="#f3f1eb">
+<meta name="color-scheme" content="light dark">
 <title>File inspector — KAKAROT CONVERTER</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/styles.css">
+<script src="/static/site.js" defer></script>
+<script src="/static/inspector.js" defer></script>
 </head>
 <body>
-<header class="site-header"><div class="wrap nav-wrap"><a class="brand" href="/"><span class="brand-mark">K</span><span>KAKAROT <b>CONVERTER</b></span></a><nav><a href="/tools">Tools</a><a href="/convert">Convert</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a></nav><div class="nav-actions"><button class="icon-button" id="theme-toggle" aria-label="Switch theme"><i class="fa-solid fa-moon"></i></button><button class="menu-button" id="menu-toggle" aria-label="Open navigation" aria-expanded="false"><i class="fa-solid fa-bars"></i></button><a class="button button-dark compact" href="/convert">Start converting <i class="fa-solid fa-arrow-right"></i></a></div></div><div class="mobile-nav" id="mobile-nav"><a href="/tools">Tools</a><a href="/convert">Convert</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/docs">Docs</a></div></header>
-<main>
-<section class="subpage-hero wrap"><p class="eyebrow">File inspector</p><h1>Know the file before you convert it.</h1><p>Inspect content signatures and see registered conversions that accept the detected format.</p></section>
-<section class="directory-page wrap">
-<form id="inspect-form" class="inspector-form"><label class="field" for="inspect-file">File to inspect<input id="inspect-file" name="file" type="file" required></label><button class="button button-dark" type="submit">Inspect file <i class="fa-solid fa-magnifying-glass"></i></button></form>
-<p id="inspect-message" class="directory-count" role="status"></p>
-<section id="inspect-result" hidden><div class="inspect-facts" id="inspect-facts"></div><section class="metadata-section"><h2>File details</h2><dl class="metadata-grid" id="inspect-metadata"></dl></section><h2>Compatible conversions</h2><div class="directory-grid" id="inspect-conversions"></div></section>
-</section>
+<a class="skip-link" href="#main">Skip to content</a>
+<aside class="sidebar" aria-label="Application navigation">
+<a class="brand" href="/" aria-label="Kakarot Converter home"><span class="brand-mark">K</span><span>Kakarot<span class="brand-subtitle">Converter</span></span></a>
+<nav class="primary-nav" aria-label="Workspace"><a href="/"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Overview</span></a>
+<a href="/convert"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#swap"></use></svg><span>Convert files</span></a>
+<a href="/tools"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg><span>All tools</span></a>
+<a href="/inspect" aria-current="page"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg><span>File inspector</span></a></nav>
+<div class="sidebar-resources"><p class="nav-label">Project</p><nav class="secondary-nav" aria-label="Project"><a href="/api"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg><span>API access</span></a>
+<a href="/docs"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#book"></use></svg><span>Documentation</span></a>
+<a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
+<a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#github"></use></svg><span>GitHub</span><svg class="icon nav-external" aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></nav></div>
+<div class="sidebar-bottom"><span>Open source · Apache 2.0</span><button class="theme-button" id="theme-toggle" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span id="theme-label">Dark theme</span></button></div>
+</aside>
+<div class="app-layout">
+<header class="topbar"><a class="mobile-brand" href="/">Kakarot Converter</a><div class="breadcrumb"><span>Workspace</span><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#chevron"></use></svg><span>File inspector</span></div><div class="topbar-actions"><a class="topbar-link" href="/api">API access <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg></a><button class="icon-button menu-button" id="menu-toggle" type="button" aria-label="Open navigation" aria-controls="mobile-nav" aria-expanded="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#menu"></use></svg></button></div></header>
+<nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden><a href="/"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Overview</span></a>
+<a href="/convert"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#swap"></use></svg><span>Convert files</span></a>
+<a href="/tools"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg><span>All tools</span></a>
+<a href="/inspect" aria-current="page"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg><span>File inspector</span></a><a href="/api"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg><span>API access</span></a>
+<a href="/docs"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#book"></use></svg><span>Documentation</span></a>
+<a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
+<a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><button id="mobile-theme-toggle" class="theme-button" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span>Dark theme</span></button></nav>
+<main class="page" id="main" tabindex="-1">
+<div class="page-heading"><div><h1>File inspector</h1><p>Identify a file by its contents, inspect its metadata and find compatible conversions.</p></div></div>
+<section class="panel inspector-panel" aria-label="Upload a file for inspection"><form id="inspect-form" class="inspector-form"><label class="field" for="inspect-file"><span>File to inspect</span><input id="inspect-file" name="file" type="file" required><span class="field-hint">Format detection uses the file signature, not just its extension.</span></label><button class="button button-primary" type="submit"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg> Inspect file</button></form><p id="inspect-message" class="form-message" role="status" aria-live="polite"></p></section>
+<section id="inspect-result" class="inspection-result" aria-label="Inspection results" hidden><div class="panel inspect-facts" id="inspect-facts"></div><section class="panel metadata-section"><div class="panel-heading"><h2>File details</h2></div><dl class="metadata-grid" id="inspect-metadata"></dl></section><section class="panel"><div class="panel-heading"><h2>Compatible conversions</h2></div><div class="conversion-list" id="inspect-conversions"></div></section></section>
+
 </main>
-<footer class="site-footer"><div class="wrap footer-bottom"><a href="/">KAKAROT CONVERTER</a><span>Apache License 2.0</span></div></footer>
-<script src="/static/site.js"></script><script src="/static/inspector.js"></script>
+<footer class="page-footer"><span>KAKAROT CONVERTER</span><div><a href="/privacy">Privacy</a><a href="/api/v1/capabilities">Engine capabilities</a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer">Source <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></div></footer>
+</div>
 </body>
 </html>

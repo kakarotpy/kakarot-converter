@@ -6,11 +6,13 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from flask import Flask, jsonify, request, send_file, send_from_directory
+from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import RequestEntityTooLarge, HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .config import MAX_BATCH_FILES, MAX_UPLOAD_BYTES, RETENTION_SECONDS, SECRET_KEY
+from .config import MAX_BATCH_FILES, MAX_UPLOAD_BYTES, RETENTION_SECONDS, SECRET_KEY, TRUSTED_PROXY_HOPS
 from .db import create_job, get_job, init_db, update_job
+from .rate_limit import IPRateLimiter
 from .storage import remove_expired, save_upload, new_id, result_path, safe_name, remove_job_results
 from converters.engines import ConversionError, run_conversion
 from converters.extended import detect_format, executable_available, inspect_metadata, public_registry
@@ -21,10 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 app = Flask(__name__, static_folder=str(ROOT / 'frontend' / 'static'), static_url_path='/static')
 app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_BYTES * MAX_BATCH_FILES
 app.config['SECRET_KEY'] = SECRET_KEY
+app.config['API_RATE_LIMIT'] = 10
+if TRUSTED_PROXY_HOPS:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=TRUSTED_PROXY_HOPS, x_proto=0, x_host=0, x_port=0, x_prefix=0)
 executor = ThreadPoolExecutor(max_workers=int(os.environ.get('KAKAROT_WORKERS','2')))
 queue_slots=threading.BoundedSemaphore(int(os.environ.get('KAKAROT_MAX_QUEUED_JOBS','16')))
-rate_state = {}
-rate_lock = threading.Lock()
+api_limiter = IPRateLimiter()
 
 TOOLS = [
  {'id':'image-convert','name':'Image converter','category':'Image tools','description':'Convert, resize, rotate and optimize common images.','operation':'image_convert','inputs':['png','jpg','jpeg','webp','gif','bmp','tiff','ico','avif'],'outputs':['png','jpg','webp','gif','bmp','tiff','ico','avif'],'available':True},
@@ -68,13 +72,18 @@ TOOL_BY_OPERATION = {tool['operation']: tool for tool in TOOLS if tool['availabl
 def json_error(message, status=400):
     return jsonify({'error': {'code': 'invalid_request', 'message': message}}), status
 
-def enforce_rate_limit():
-    now=time.time(); ip=request.remote_addr or 'local'
-    with rate_lock:
-        recent=[stamp for stamp in rate_state.get(ip,[]) if now-stamp < 60]
-        if len(recent)>=120: return False
-        recent.append(now); rate_state[ip]=recent
-    return True
+@app.before_request
+def limit_api_access():
+    if not request.path.startswith('/api/'):
+        return None
+    decision = api_limiter.check(request.remote_addr or 'unknown', app.config['API_RATE_LIMIT'])
+    g.api_rate_decision = decision
+    if not decision.allowed:
+        response = jsonify({'error': {'code': 'rate_limit_exceeded', 'message': 'API limit reached: 10 requests per minute per IP address. Retry after the indicated delay.'}})
+        response.status_code = 429
+        response.headers['Retry-After'] = str(decision.reset)
+        return response
+    return None
 
 def serialize_job(job):
     if not job: return None
@@ -180,6 +189,13 @@ def validate_conversion(operation, options, entries):
 
 @app.after_request
 def headers(response):
+    decision = getattr(g, 'api_rate_decision', None)
+    if decision is not None:
+        response.headers['RateLimit-Limit'] = str(decision.limit)
+        response.headers['RateLimit-Remaining'] = str(decision.remaining)
+        response.headers['RateLimit-Reset'] = str(decision.reset)
+        response.headers['RateLimit-Policy'] = f'{decision.limit};w=60'
+        response.headers['Cache-Control'] = 'no-store'
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['X-Frame-Options']='DENY'
     response.headers['Referrer-Policy']='no-referrer'
@@ -211,6 +227,9 @@ def inspect_page(): return send_from_directory(app.static_folder,'inspector.html
 
 @app.get('/privacy')
 def privacy_page(): return send_from_directory(app.static_folder,'privacy.html')
+
+@app.get('/api')
+def api_page(): return send_from_directory(app.static_folder,'api.html')
 
 @app.get('/docs')
 def docs_page(): return send_from_directory(app.static_folder,'docs.html')
@@ -252,24 +271,23 @@ def conversions():
 
 @app.get('/api/v1/openapi.json')
 def openapi_document():
-    errors={'400':{'description':'Invalid input or unsupported conversion'},'413':{'description':'Upload exceeds configured limits'},'429':{'description':'Request rate limit exceeded'}}
-    return jsonify({'openapi':'3.1.0','info':{'title':'KAKAROT CONVERTER API','version':'1.0.0','description':'Content-detected file inspection and conversion jobs.'},'servers':[{'url':'/'}],'paths':{
-        '/api/v1/health':{'get':{'summary':'Check service health','responses':{'200':{'description':'Service is available'}}}},
-        '/api/v1/version':{'get':{'summary':'Read service version','responses':{'200':{'description':'Version information'}}}},
-        '/api/v1/tools':{'get':{'summary':'List available conversion tools','responses':{'200':{'description':'Tools and runtime availability'}}}},
-        '/api/v1/formats':{'get':{'summary':'List conversion formats','responses':{'200':{'description':'Input and output formats'}}}},
-        '/api/v1/conversions':{'get':{'summary':'List conversion registry','responses':{'200':{'description':'Registered extended converters and tools'}}}},
-        '/api/v1/capabilities':{'get':{'summary':'Inspect extended engine capabilities','responses':{'200':{'description':'Runtime capability report'}}}},
+    errors={'400':{'description':'Invalid input or unsupported conversion'},'413':{'description':'Upload exceeds configured limits'},'429':{'description':'10 requests per minute per IP exceeded; wait for Retry-After', 'headers': {'Retry-After': {'description':'Seconds until another request is permitted','schema':{'type':'integer'}}, 'RateLimit-Limit': {'schema':{'type':'integer'}}, 'RateLimit-Remaining': {'schema':{'type':'integer'}}, 'RateLimit-Reset': {'description':'Seconds until the oldest counted request expires','schema':{'type':'integer'}}}}}
+    return jsonify({'openapi':'3.1.0','info':{'title':'KAKAROT CONVERTER API','version':'1.0.0','description':'Content-detected file inspection and conversion jobs. All API routes share a sliding-window limit of 10 requests per minute per client IP, including reads, polling and downloads. No API key is required. A 429 response includes Retry-After and RateLimit headers.'},'servers':[{'url':'/'}],'x-rate-limit':{'requests':10,'window_seconds':60,'scope':'client IP across all /api/ routes'},'paths':{
+        '/api/v1/health':{'get':{'summary':'Check service health','responses':{'200':{'description':'Service is available'},'429':errors['429']}}},
+        '/api/v1/version':{'get':{'summary':'Read service version','responses':{'200':{'description':'Version information'},'429':errors['429']}}},
+        '/api/v1/tools':{'get':{'summary':'List available conversion tools','responses':{'200':{'description':'Tools and runtime availability'},'429':errors['429']}}},
+        '/api/v1/formats':{'get':{'summary':'List conversion formats','responses':{'200':{'description':'Input and output formats'},'429':errors['429']}}},
+        '/api/v1/conversions':{'get':{'summary':'List conversion registry','responses':{'200':{'description':'Registered extended converters and tools'},'429':errors['429']}}},
+        '/api/v1/capabilities':{'get':{'summary':'Inspect extended engine capabilities','responses':{'200':{'description':'Runtime capability report'},'429':errors['429']}}},
         '/api/v1/inspect':{'post':{'summary':'Detect and inspect an uploaded file','requestBody':{'required':True,'content':{'multipart/form-data':{'schema':{'type':'object','required':['file'],'properties':{'file':{'type':'string','format':'binary'}}}}}},'responses':{'200':{'description':'Detected format, file metadata and compatible operations'},**errors}}},
         '/api/v1/convert':{'post':{'summary':'Create a conversion job','requestBody':{'required':True,'content':{'multipart/form-data':{'schema':{'type':'object','required':['files','operation'],'properties':{'files':{'type':'array','items':{'type':'string','format':'binary'}},'operation':{'type':'string','enum':sorted(OPERATIONS)},'options':{'type':'string','description':'JSON object containing operation-specific settings'}}}}}},'responses':{'202':{'description':'Job queued'},**errors}}},
-        '/api/v1/jobs/{job_id}':{'get':{'summary':'Read job status','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}}],'responses':{'200':{'description':'Job state and batch outcomes'},'404':{'description':'Job not found'}}},'delete':{'summary':'Cancel a queued or processing job','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}}],'responses':{'200':{'description':'Current job state'},'404':{'description':'Job not found'}}}},
-        '/api/v1/jobs/{job_id}/items/{index}/result':{'get':{'summary':'Download an individual completed batch item, including during processing','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}},{'name':'index','in':'path','required':True,'schema':{'type':'integer'}}],'responses':{'200':{'description':'Completed batch item'},'409':{'description':'Item not ready'},'410':{'description':'Item expired'}}}},
-        '/api/v1/jobs/{job_id}/result':{'get':{'summary':'Download a completed result','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}}],'responses':{'200':{'description':'Result file; removed after download'},'409':{'description':'Result is not ready'},'410':{'description':'Result expired or already downloaded'}}}}
+        '/api/v1/jobs/{job_id}':{'get':{'summary':'Read job status','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}}],'responses':{'200':{'description':'Job state and batch outcomes'},'404':{'description':'Job not found'},'429':errors['429']}},'delete':{'summary':'Cancel a queued or processing job','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}}],'responses':{'200':{'description':'Current job state'},'404':{'description':'Job not found'},'429':errors['429']}}},
+        '/api/v1/jobs/{job_id}/items/{index}/result':{'get':{'summary':'Download an individual completed batch item, including during processing','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}},{'name':'index','in':'path','required':True,'schema':{'type':'integer'}}],'responses':{'200':{'description':'Completed batch item'},'409':{'description':'Item not ready'},'410':{'description':'Item expired'},'429':errors['429']}}},
+        '/api/v1/jobs/{job_id}/result':{'get':{'summary':'Download a completed result','parameters':[{'name':'job_id','in':'path','required':True,'schema':{'type':'string'}}],'responses':{'200':{'description':'Result file; removed after download'},'409':{'description':'Result is not ready'},'410':{'description':'Result expired or already downloaded'},'429':errors['429']}}}
     }})
 
 @app.post('/api/v1/inspect')
 def inspect_file():
-    if not enforce_rate_limit(): return json_error('Too many requests',429)
     item=request.files.get('file')
     if not item or not item.filename: return json_error('Attach one file to inspect')
     saved=None
@@ -289,7 +307,6 @@ def inspect_file():
 
 @app.post('/api/v1/files/upload')
 def upload():
-    if not enforce_rate_limit(): return json_error('Too many requests',429)
     items=request.files.getlist('files')
     if not items: return json_error('Attach at least one file')
     if len(items)>MAX_BATCH_FILES: return json_error(f'At most {MAX_BATCH_FILES} files may be uploaded at once')
@@ -306,7 +323,6 @@ def upload():
 
 @app.post('/api/v1/convert')
 def convert():
-    if not enforce_rate_limit(): return json_error('Too many requests',429)
     try: options=parse_options()
     except ValueError as exc: return json_error(str(exc))
     options={key:value for key,value in options.items() if not key.startswith('_')}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="REST API examples and the shared limit of 10 requests per minute per IP address.">
+<meta name="theme-color" content="#f3f1eb">
+<meta name="color-scheme" content="light dark">
+<title>API access — KAKAROT CONVERTER</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/site.js" defer></script>
+
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<aside class="sidebar" aria-label="Application navigation">
+<a class="brand" href="/" aria-label="Kakarot Converter home"><span class="brand-mark">K</span><span>Kakarot<span class="brand-subtitle">Converter</span></span></a>
+<nav class="primary-nav" aria-label="Workspace"><a href="/"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Overview</span></a>
+<a href="/convert"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#swap"></use></svg><span>Convert files</span></a>
+<a href="/tools"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg><span>All tools</span></a>
+<a href="/inspect"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg><span>File inspector</span></a></nav>
+<div class="sidebar-resources"><p class="nav-label">Project</p><nav class="secondary-nav" aria-label="Project"><a href="/api" aria-current="page"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg><span>API access</span></a>
+<a href="/docs"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#book"></use></svg><span>Documentation</span></a>
+<a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
+<a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#github"></use></svg><span>GitHub</span><svg class="icon nav-external" aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></nav></div>
+<div class="sidebar-bottom"><span>Open source · Apache 2.0</span><button class="theme-button" id="theme-toggle" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span id="theme-label">Dark theme</span></button></div>
+</aside>
+<div class="app-layout">
+<header class="topbar"><a class="mobile-brand" href="/">Kakarot Converter</a><div class="breadcrumb"><span>Workspace</span><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#chevron"></use></svg><span>API access</span></div><div class="topbar-actions"><a class="topbar-link" href="/api">API access <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg></a><button class="icon-button menu-button" id="menu-toggle" type="button" aria-label="Open navigation" aria-controls="mobile-nav" aria-expanded="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#menu"></use></svg></button></div></header>
+<nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden><a href="/"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#home"></use></svg><span>Overview</span></a>
+<a href="/convert"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#swap"></use></svg><span>Convert files</span></a>
+<a href="/tools"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#grid"></use></svg><span>All tools</span></a>
+<a href="/inspect"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#inspect"></use></svg><span>File inspector</span></a><a href="/api" aria-current="page"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#code"></use></svg><span>API access</span></a>
+<a href="/docs"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#book"></use></svg><span>Documentation</span></a>
+<a href="/privacy"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg><span>Privacy</span></a>
+<a href="/about"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#info"></use></svg><span>About the project</span></a><button id="mobile-theme-toggle" class="theme-button" type="button" aria-label="Switch to dark theme" aria-pressed="false"><svg class="icon " aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg><span>Dark theme</span></button></nav>
+<main class="page" id="main" tabindex="-1">
+<div class="page-heading"><div><h1>API access</h1><p>Use the same conversion and inspection tools from your own scripts.</p></div></div><div class="api-layout"><article class="panel article-panel prose api-guide"><h2>10 requests per minute per IP</h2><p>All <code>/api/</code> routes share one sliding 60-second request budget. This includes discovery, inspection, conversion, job polling, cancellation and downloads. No account or API key is required.</p><p>Responses include <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code> and <code>RateLimit-Reset</code>. When the budget is exhausted, the server returns <code>429</code> with a <code>Retry-After</code> delay in seconds. Wait for that delay before retrying.</p><h2>1. Find a tool</h2><p>Read the live registry to find an operation and its available input and output formats.</p><div class="code-block"><pre><code data-api-example>curl http://127.0.0.1:8000/api/v1/tools</code></pre></div><p class="code-hint">Request examples use this server's origin. Without JavaScript, they show the default local development address.</p><h2>2. Inspect a file</h2><p>The inspector detects the file format and returns compatible conversions.</p><div class="code-block"><pre><code data-api-example>curl -F 'file=@source.png' \
+  http://127.0.0.1:8000/api/v1/inspect</code></pre></div><h2>3. Submit a conversion</h2><p>Send the files, operation and settings as multipart form data. The response contains a <code>job_id</code>.</p><div class="code-block"><pre><code data-api-example>curl -F 'files=@source.png' \
+  -F 'operation=image_convert' \
+  -F 'options={"output_format":"webp"}' \
+  http://127.0.0.1:8000/api/v1/convert</code></pre></div><h2>4. Check status and download</h2><p>Poll sparingly and keep at least one request available for the result. Honor the response headers when scheduling each request. A completed job returns a result filename and batch outcomes when applicable.</p><div class="code-block"><pre><code data-api-example>curl http://127.0.0.1:8000/api/v1/jobs/JOB_ID
+curl -OJ http://127.0.0.1:8000/api/v1/jobs/JOB_ID/result</code></pre></div><p>Independent batch jobs produce a ZIP with per-file results. Successful batch items also have individual download routes. A failed file does not remove successful outputs.</p><h2>Cancel a job</h2><div class="code-block"><pre><code data-api-example>curl -X DELETE http://127.0.0.1:8000/api/v1/jobs/JOB_ID</code></pre></div><h2>Rate-limit response</h2><div class="code-block"><pre><code>HTTP/1.1 429 Too Many Requests
+Retry-After: 42
+RateLimit-Limit: 10
+RateLimit-Remaining: 0
+RateLimit-Reset: 42</code></pre></div><p>The retry delay depends on when the oldest counted request leaves the 60-second window. Invalid API requests also count toward the limit. Opening a new session does not create a new budget for the same IP.</p></article><aside class="api-reference"><h2>Reference</h2><a href="/api/v1/openapi.json">OpenAPI specification <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a><a href="/api/v1/tools">Live tools registry <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a><a href="/api/v1/capabilities">Engine capabilities <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a><a href="/docs/conversion-capabilities.md">Options and limitations <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#arrow"></use></svg></a><a href="/docs/README.md">Operations guide <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#arrow"></use></svg></a><p>Files are processed on this server in temporary workspaces. The same upload and conversion limits apply to the API and the browser.</p></aside></div>
+</main>
+<footer class="page-footer"><span>KAKAROT CONVERTER</span><div><a href="/privacy">Privacy</a><a href="/api/v1/capabilities">Engine capabilities</a><a href="https://github.com/kakarotpy/kakarot-converter" target="_blank" rel="noopener noreferrer">Source <svg class="icon " aria-hidden="true"><use href="/static/icons.svg#external"></use></svg></a></div></footer>
+</div>
+</body>
+</html>

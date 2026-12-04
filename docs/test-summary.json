@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-04T10:23:53.618549+00:00",
+  "generated_at": "2026-12-04T11:17:24.610009+00:00",
   "tests": {
-    "tests": 849,
+    "tests": 860,
     "failures": 0,
     "skipped": 168,
-    "passed": 681
+    "passed": 692
   },
   "conversion_verification": {
     "ttf-to-woff": "passed",
@@ -217,10 +217,17 @@
     "No packages or system libraries were installed.",
     "FFmpeg and FFprobe fail native linker probes in this Termux runtime.",
     "Node fails its native linker startup; the design skill browser gate could not run.",
-    "The original API assertions remain; job polling permits 30 seconds for isolated worker startup."
+    "The original API assertions remain; job polling permits 30 seconds for isolated worker startup.",
+    "Frontend behavior checks ran against actual sources in a V8 environment because the installed Node executable cannot start.",
+    "Conversion tests use a larger test-only request budget; dedicated IP rate-limit tests restore the production limit of 10."
   ],
   "baseline": {
     "passed": 74,
     "skipped": 64
+  },
+  "redesign_baseline": {
+    "passed": 681,
+    "skipped": 168,
+    "failures": 0
   }
 }

@@ -1,6 +1,6 @@
 # KAKAROT CONVERTER
 
-KAKAROT CONVERTER is an open-source, self-hostable file processing application. Its landing page, conversion workspace, searchable tools directory, file inspector and documentation are separate routes. The workspace detects formats from file content, then offers only registered operations compatible with every selected file. The API repeats that validation before creating a job.
+KAKAROT CONVERTER is an open-source, self-hostable file processing application. Its overview, conversion workspace, searchable tools directory, file inspector, API guide and documentation share a compact interface with responsive navigation and light/dark themes. Fonts and interface icons do not require external services. The workspace detects formats from file content, then offers only registered operations compatible with every selected file. The API repeats that validation before creating a job.
 
 The runtime registry is the source of truth. It only enables an operation when its handler and required runtime dependencies are available. Query `/api/v1/conversions` for the full registry and legacy tools, or `/api/v1/capabilities` for the extended registry.
 
@@ -54,6 +54,12 @@ The base image installs Python dependencies. Optional native engines are not ins
 
 ## API
 
+Open `/api` for request examples or `/api/v1/openapi.json` for the machine-readable specification. No API key is required. All `/api/` endpoints share **10 requests per sliding 60-second window per IP address**, including discovery, inspection, job submission, polling, cancellation and downloads. API responses include `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds). Exhausted clients receive HTTP `429` with `Retry-After`; wait for that delay before retrying. Invalid API requests also consume the budget. HTML pages and static assets do not count.
+
+The browser schedules requests against these headers, retries rate-limited requests, and reserves capacity during polling for cancellation and downloads. Large batches may pause during format detection to respect the limit. External clients must also pace polling and leave capacity for result downloads.
+
+The limiter uses the connection IP by default and ignores untrusted forwarding headers. For a private instance behind a known proxy chain, set `KAKAROT_TRUSTED_PROXY_HOPS` to the exact number of trusted forwarding proxies; keep the default `0` when directly exposed. Restrict direct access to the application when trusting proxy headers. Counters are bounded, process-local and reset on restart; run one web process for a shared instance-wide budget. Read [the API guide](docs/api.md) for examples and deployment details.
+
 Inspect a file before conversion:
 
 ```sh
@@ -91,3 +97,5 @@ Apache License 2.0. See [LICENSE](LICENSE).
 ## Part 2 extension
 
 The conversion registry drives discovery, file inspection and the existing workspace. No library or system dependency was installed during this implementation. The repository includes optional dependency lists for operators; missing or broken engines stay disabled. See [the generated matrix](docs/conversion-matrix.md), [machine-readable capabilities](docs/conversion-matrix.json) and [conversion options](docs/conversion-capabilities.md).
+
+Frontend behavior checks use only built-in JavaScript facilities: `node tests/frontend_behavior.js`. See [frontend notes](docs/frontend.md) for the design system and verification limits.
