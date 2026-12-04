@@ -56,6 +56,10 @@ All paths below are relative to `/api/v1`.
 | DELETE | `/jobs/{job_id}` | Current `status` after attempting cancellation |
 | GET | `/jobs/{job_id}/result` | Aggregate result attachment |
 | GET | `/jobs/{job_id}/items/{index}/result` | Completed batch item attachment |
+| POST | `/uploads` | Start a resumable upload |
+| GET / PATCH / DELETE | `/uploads/{upload_id}` | Read offset, append a verified chunk, or discard |
+| POST | `/uploads/{upload_id}/inspect` | Inspect a completed staged file |
+| GET | `/jobs/{job_id}/preview` | Actual image comparison and file facts |
 | POST | `/files/upload` | Legacy upload metadata; does not create a job |
 
 ### Discovery
@@ -174,6 +178,30 @@ curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/items/0/result
 
 Item downloads remain available until retention cleanup. Retry failed inputs with a new `/convert` request containing their original files and settings; reindex `per_file` for the new upload order.
 
+### Resumable uploads
+
+The original multipart workflow remains supported. For large files, use staged uploads:
+
+1. `POST /uploads` with `application/json` containing `{"name":"source.png","size":12345}`. HTTP `201` returns `id`, `name`, `size`, `offset`, `chunks`, `chunk_bytes`, `complete`, `expires` and `job_id`. The upload token is private. The server reserves storage for the declared size, enforces the per-file limit and caps unfinished sessions.
+2. `PATCH /uploads/{upload_id}` with `Content-Type: application/octet-stream`, `Upload-Offset` (confirmed byte offset), `Upload-Checksum` (lowercase SHA-256 hexadecimal of this chunk) and raw bytes. Each chunk is 1 byte to 32 MiB; at most 1024 chunks per file. The response returns the new confirmed offset. An exact duplicate chunk is accepted without appending it twice. Conflicting, out-of-order or oversized chunks are rejected.
+3. After a disconnect or restart, `GET /uploads/{upload_id}` returns the committed offset and each chunk's `offset`, `size` and `sha256`. Verify local bytes against those hashes before sending remaining bytes. The browser does this automatically when the same files are reselected. A pause lets an in-flight request finish; it does not discard committed bytes.
+4. Once `complete` is true, `POST /uploads/{upload_id}/inspect` detects content without uploading it again. The file stays staged.
+5. `POST /convert` with `application/json` containing `{"upload_ids":["UPLOAD_ID"],"operation":"image_convert","options":{"output_format":"webp"}}`. JSON options are an object, unlike the serialized multipart field. Batch IDs are ordered, unique and limited to the configured batch count. The same content validation and worker limits apply.
+
+Repeating a staged conversion with the same ordered upload IDs and exact settings returns the original job, even after an ambiguous network failure. Changed settings or mixing files already used by different submissions returns `409`. Direct multipart requests remain non-idempotent. Legacy IDs from `/files/upload` are not resumable tokens.
+
+`DELETE /uploads/{upload_id}` removes an unsubmitted upload. Submitted files belong to the job lifecycle and cannot be discarded through this route. Sessions expire after the configured retention period from creation, including across server restarts; sending chunks does not extend expiry. Expired tokens return `410` before periodic cleanup, then `404`. Keep tokens secret. Every chunk, status, inspection and deletion request counts toward the shared 10/minute/IP budget; honor its headers. Configure reverse proxies to accept at least 32 MiB request bodies for this workflow.
+
+The browser enables this flow for batches containing a file of at least 8 MiB when Web Crypto is available on HTTPS or localhost. It stores tokens, hashed file identities and expiry locally, never file contents. It verifies committed chunks using bounded buffers, and keeps files and settings fixed during transfer.
+
+### Image comparisons
+
+`GET /jobs/{job_id}/preview?index=0` returns `before` and `after` for successful `image_convert` items. Each contains actual `format`, `width`, `height`, `frames`, `size` in bytes, rendered `preview_width` and `preview_height`, and `image` as a PNG data URL. `index` is the zero-based source index; it defaults to `0`.
+
+Previews show the first frame, corrected for EXIF orientation, at most 1024 pixels on either axis. They omit source metadata except color profiles. They do not claim lossless conversion or replace full-resolution inspection. The PNGs are generated from actual files in isolated, bounded workers. Preview failures do not fail conversion; missing or unsupported comparisons return `409`. Expired jobs return `410`.
+
+Loading a comparison never consumes the downloadable result. Preview data remains until job expiry/cleanup, including after the aggregate download. Responses use `Cache-Control: no-store`; the application does not save images to browser storage.
+
 ### Legacy upload route
 
 `POST /files/upload` accepts repeated `files` and returns `{"files":[...]}` containing each file's `id`, `name`, `size`, `signature` and `mime`. It stores files until cleanup; it does not create a job or provide a staged conversion workflow. MIME here is filename-derived and signatures are basic. Use `/inspect` for content detection and `/convert` for direct submissions.
@@ -211,7 +239,7 @@ Every request under `/api/` consumes one shared IP budget: **10 requests in a sl
 | `RateLimit-Policy` | `10;w=60` |
 | `Retry-After` | On IP-limit HTTP `429`: seconds to wait |
 
-Wait for `Retry-After` and retry the same request after an IP-limit rejection. Rate-limited downloads do not delete results. Keep capacity for cancellation and downloads. The browser polls active jobs at seven-second intervals when capacity allows and reserves requests for user actions. Clients on the same public IP share capacity. Do not automatically replay a conversion POST after a network failure: it may already have created a job, and the API has no idempotency-key support.
+Wait for `Retry-After` and retry the same request after an IP-limit rejection. Rate-limited downloads do not delete results. Keep capacity for cancellation and downloads. The browser polls active jobs at seven-second intervals when capacity allows and reserves requests for user actions. Clients on the same public IP share capacity. Do not automatically replay a direct multipart conversion POST after a network failure: it may already have created a job, and direct multipart submissions have no idempotency-key support. Staged JSON submissions can safely replay the same upload IDs and settings.
 
 ## File limits and retention
 

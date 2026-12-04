@@ -1,4 +1,6 @@
 import json
+import base64
+import io
 import os
 import resource
 import sys
@@ -17,6 +19,26 @@ def main():
     os.umask(0o077)
     reply = Path(sys.argv[2])
     try:
+        if payload['action'] == 'compare':
+            import warnings
+            from PIL import Image, ImageOps
+            warnings.simplefilter('error', Image.DecompressionBombWarning)
+            result = {}
+            for label, path in zip(('before', 'after'), payload['files']):
+                with Image.open(path) as image:
+                    frames = getattr(image, 'n_frames', 1)
+                    fmt = image.format
+                    image.seek(0)
+                    oriented = ImageOps.exif_transpose(image)
+                    size = oriented.size
+                    oriented.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+                    rendered = oriented.convert('RGBA' if 'A' in oriented.getbands() or 'transparency' in image.info else 'RGB')
+                    rendered.info.clear()
+                    output = io.BytesIO()
+                    rendered.save(output, 'PNG', icc_profile=image.info.get('icc_profile'))
+                    result[label] = {'width': size[0], 'height': size[1], 'frames': frames, 'format': fmt, 'size': Path(path).stat().st_size, 'preview_width': rendered.width, 'preview_height': rendered.height, 'image': 'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode('ascii')}
+            reply.write_text(json.dumps({'result': result}), encoding='utf-8')
+            return
         if payload['action']=='convert' and payload['operation'] in ('hash','text_transform'):
             from converters.text import convert
             output=convert(payload['files'][0],payload['operation'],payload['options'],payload['job_id'],payload['names'][0])

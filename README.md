@@ -4,6 +4,12 @@ KAKAROT CONVERTER is an open-source, self-hostable file processing application. 
 
 The runtime registry is the source of truth. It only enables an operation when its handler and required runtime dependencies are available. Query `/api/v1/conversions` for the full registry and legacy tools, or `/api/v1/capabilities` for the extended registry.
 
+## Conversion workspace
+
+- Image conversions offer before/after previews before downloading, including successful batch items. The previews are lossless PNG renderings of the actual input and output, bounded to 1024 pixels and the first frame. Dimensions, frame counts and byte sizes describe the actual files; a preview is not a full-resolution fidelity guarantee. Preview generation runs under the existing worker limits and never turns a successful conversion into a failure.
+- On HTTPS or localhost with Web Crypto, selecting a file of at least 8 MiB enables resumable uploads for the whole batch. Files are sent in chunks up to 32 MiB with SHA-256 checksums. Pause/resume, network-failure recovery and reselecting the same files after a reload preserve confirmed chunks. The browser verifies previously uploaded bytes before resuming. Small files and browsers without Web Crypto retain the existing multipart workflow.
+- Recent settings are opt-in, browser-local, limited to 20 conversions and expire after 30 days. History excludes filenames, content, passwords, free-text metadata and download/job/upload tokens. Reuse settings with compatible files, disable history or clear it. Pending resumable-upload tokens and hashed file identities are stored separately until submission, discard or expiry; original file bytes are never saved in browser storage.
+
 ## Implemented conversion groups
 
 - Raster images supported by the installed Pillow codecs, including format inspection and conversion. Transparency is preserved where the target supports it; flattening to formats such as JPEG requires an explicit background color.

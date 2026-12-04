@@ -19,6 +19,14 @@ Tabs support arrow keys, Home and End, with focus and selected-state updates. Es
 
 Files and conversion settings remain fixed during an active upload or conversion. Cancellation unlocks the workspace and invalidates pending status polling. Batch retry sends only failed files and reindexes their individual output settings. API requests honor rate-limit headers, and paused status polling leaves reserved capacity usable for cancellation. Native result links continue to use the server's file download responses.
 
+## Image comparison, transfers and recent settings
+
+Successful image conversions expose an on-demand before/after comparison in `/convert`. Batch users choose a completed item. Actual file dimensions, formats, frame counts and byte sizes accompany previews. Thumbnails are bounded to 1024 pixels, preserve transparency, and display only the first frame. Loading a comparison does not consume the result, and a missing preview leaves download controls working.
+
+`transfers.js` groups the resumable-transfer logic. Batches with a file of at least 8 MiB use this flow on HTTPS or localhost with Web Crypto. The client hashes chunks in bounded buffers, verifies previously committed checksums after reselection/reload, honors rate-limit delays, and exposes confirmed progress, pause, resume and discard. Interrupted PATCH responses are reconciled using the server's committed offsets. Small files retain direct multipart submissions. Neither workflow stores file contents in browser storage.
+
+Recent settings are disabled until the user opts in. Only explicitly allowed output, numeric and enum settings persist for at most 20 conversions and 30 days. Private text fields, filenames, per-file overrides, contents, passwords and result tokens are excluded. Users can reuse compatible settings, clear entries or disable history. Pending-upload resume tokens and hashed file identities use a separate bounded local record with server expiry; clearing conversion history does not cancel pending uploads.
+
 ## Verification
 
 Run the dependency-free behavior harness from the project root:
@@ -27,9 +35,9 @@ Run the dependency-free behavior harness from the project root:
 node tests/frontend_behavior.js
 ```
 
-It executes the actual client sources with controlled DOM and HTTP doubles. Checks cover theme persistence, mobile keyboard behavior, proactive request scheduling, HTTP 429 retries, cancellation capacity, available-only discovery and combined directory filters, per-file compatibility, late registry loading without repeated uploads, tab keyboard navigation, batch partial results and retry, safe metadata rendering and inspection failure states. It checks behavior rather than browser layout.
+It executes the actual client sources with controlled DOM and HTTP doubles. Checks cover theme persistence, mobile keyboard behavior, proactive request scheduling, HTTP 429 retries, cancellation capacity, available-only discovery and combined directory filters, per-file compatibility, late registry loading without repeated uploads, tab keyboard navigation, batch partial results and retry, safe metadata rendering and inspection failure states. Additional groups verify private history, compatible settings reuse, expiry and deletion; image comparison facts, failures and stale responses; and resumable-upload reloads, lost acknowledgements, checksum mismatches and discard. It checks behavior rather than browser layout.
 
-During this redesign the nine behavior groups passed in a V8 execution environment. The device's Node executable failed before startup with a missing native linker symbol, and no browser executable was available. The design-taste browser gate and screenshot checks could not run. Responsive layout and visual appearance therefore still require verification in a functioning browser. No libraries or tools were installed to bypass this limitation.
+Thirteen behavior groups passed in a V8 execution environment. The device's Node executable failed before startup with a missing native linker symbol, and no browser executable was available. The design-taste browser gate and screenshot checks could not run. Responsive layout and visual appearance therefore still require verification in a functioning browser. No libraries or tools were installed to bypass this limitation.
 
 The recorded results are in [frontend-verification.json](frontend-verification.json).
 

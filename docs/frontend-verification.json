@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-04T12:48:53.802335+00:00",
+  "generated_at": "2026-12-04T16:20:13.388860+00:00",
   "behavior_checks": {
     "status": "passed",
     "engine": "V8",
-    "groups": 9,
+    "groups": 13,
     "checks": [
       "Theme persistence and keyboard navigation",
       "Proactive API budget handling",
@@ -13,7 +13,11 @@
       "Batch compatibility, late registry loading and accessible tabs",
       "File detection, safe filenames, partial results and failed-file retry",
       "Cancellation, upload protection and progress accessibility",
-      "Inspector metadata integrity, safe rendering and failure handling"
+      "Inspector metadata integrity, safe rendering and failure handling",
+      "Private opt-in history, safe settings reuse, size limit, expiry and deletion",
+      "Image comparison dimensions, size changes, preview failure and stale responses",
+      "Resumable upload reload, lost response, chunk verification, privacy and discard",
+      "Workspace upload pause/resume, progress, staged submission reuse and comparison discovery"
     ]
   },
   "html_asset_checks": {
@@ -28,16 +32,18 @@
       "/docs",
       "/privacy"
     ],
-    "asset_references": 251,
+    "asset_references": 252,
     "conversion_workspace_route": "/convert",
     "availability_selector": false,
-    "checked_at": "2026-12-04T12:48:53.802335+00:00",
+    "checked_at": "2026-12-04T16:20:13.388860+00:00",
     "api_documentation_anchors": "passed",
-    "aria_heading_references": "passed"
+    "aria_heading_references": "passed",
+    "resumable_upload_script": "passed"
   },
   "browser_checks": {
     "status": "not-run",
-    "reason": "Node fails native linker startup; no browser executable is available. Layout, screenshots and the design-taste browser gate could not run."
+    "reason": "Node fails native linker startup; no browser executable is available. Layout, screenshots and the design-taste browser gate could not run.",
+    "gate": "GATE: ERROR (Node native linker startup failure; browser checks could not start)"
   },
   "dependencies_installed": false
 }

@@ -1,10 +1,11 @@
 {
-  "generated_at": "2026-12-04T14:19:59.142028+00:00",
+  "generated_at": "2026-12-04T16:21:54.935183+00:00",
   "tests": {
-    "tests": 1028,
+    "tests": 1036,
     "failures": 0,
+    "errors": 0,
     "skipped": 169,
-    "passed": 859
+    "passed": 867
   },
   "conversion_verification": {
     "ttf-to-woff": "passed",
@@ -247,5 +248,17 @@
     "engine": "V8",
     "passed": 29,
     "description": "Actual generated JavaScript, 23 valid semantic fixtures and 6 expected runtime rejections. Native Node integration is skipped because its linker cannot start."
+  },
+  "workspace_extension_baseline": {
+    "passed": 859,
+    "skipped": 169,
+    "failures": 0
+  },
+  "workspace_extension": {
+    "before_after_images": "passed",
+    "resumable_uploads": "passed",
+    "private_local_history": "passed",
+    "frontend_behavior_groups": 13,
+    "browser_visual_checks": "blocked by existing Node native linker startup failure"
   }
 }

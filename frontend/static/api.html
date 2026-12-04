@@ -80,6 +80,10 @@ curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/result</code></pre></div
 <tr><td>DELETE</td><td><code>/jobs/{job_id}</code></td><td>Current status after cancellation attempt.</td></tr>
 <tr><td>GET</td><td><code>/jobs/{job_id}/result</code></td><td>Aggregate result attachment.</td></tr>
 <tr><td>GET</td><td><code>/jobs/{job_id}/items/{index}/result</code></td><td>Completed batch item attachment.</td></tr>
+<tr><td>POST</td><td><code>/uploads</code></td><td>Start a resumable upload.</td></tr>
+<tr><td>GET / PATCH / DELETE</td><td><code>/uploads/{upload_id}</code></td><td>Read confirmed chunks, append bytes or discard.</td></tr>
+<tr><td>POST</td><td><code>/uploads/{upload_id}/inspect</code></td><td>Inspect a completed staged upload.</td></tr>
+<tr><td>GET</td><td><code>/jobs/{job_id}/preview</code></td><td>Before/after image previews and actual file facts.</td></tr>
 <tr><td>POST</td><td><code>/files/upload</code></td><td>Legacy upload metadata; does not create a job.</td></tr>
 </tbody></table></div>
 </section>
@@ -114,12 +118,24 @@ curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/result</code></pre></div
 <p>The legacy <code>POST /files/upload</code> route stores uploads and returns basic metadata. Its IDs cannot be submitted to <code>/convert</code>. Use direct file uploads for conversion.</p>
 <p>Lua operations are <code>extended:lua-to-python</code> with <code>output_format: "py"</code>, <code>extended:lua-to-javascript</code> with <code>output_format: "js"</code>, and <code>extended:lua-table-to-json</code> with <code>output_format: "json"</code>. The limit is 1 MiB per source file. Python and JavaScript translation support a documented subset; unsupported Lua, Luau and library calls fail explicitly. Table export accepts literal data only. Uploaded source is never executed. Read the <a href="/docs/conversion-capabilities.md">Lua compatibility reference</a> before submitting code.</p>
 </section>
+<section id="resumable-uploads" aria-labelledby="resumable-title">
+<h2 id="resumable-title">Resumable uploads</h2>
+<p>Start with <code>POST /uploads</code> and a JSON object containing <code>name</code> and the exact byte <code>size</code>. The response includes a private upload <code>id</code>, confirmed <code>offset</code>, chunk hashes, <code>chunk_bytes</code> and expiry.</p>
+<p>Send raw chunks to <code>PATCH /uploads/{upload_id}</code> as <code>application/octet-stream</code>. Set <code>Upload-Offset</code> to the confirmed byte offset and <code>Upload-Checksum</code> to the chunk's lowercase SHA-256 hex. Each request accepts up to 32 MiB. Exact chunk retries are safe. After an interruption, read <code>GET /uploads/{upload_id}</code> and verify local bytes against the returned chunk hashes before resuming.</p>
+<p>Inspect complete uploads through <code>POST /uploads/{upload_id}/inspect</code>. Then submit <code>POST /convert</code> with a JSON body:</p>
+<div class="code-block"><pre><code>{"upload_ids":["UPLOAD_ID"],"operation":"image_convert","options":{"output_format":"webp"}}</code></pre></div>
+<p>Repeating the same ordered upload IDs and exact settings returns the original job; changed settings return <code>409</code>. Use <code>DELETE /uploads/{upload_id}</code> to discard files before submission. Sessions expire from their creation time. Chunks and status requests count toward the same 10/minute/IP limit. Read the <a href="/docs/api.md">API guide</a> for limits and recovery details.</p>
+</section>
+<section id="image-previews" aria-labelledby="image-previews-title">
+<h2 id="image-previews-title">Image comparisons</h2>
+<p><code>GET /jobs/{job_id}/preview?index=0</code> returns <code>before</code> and <code>after</code> for a successful image conversion. Both include actual format, dimensions, frame count and size in bytes, plus a PNG data URL bounded to 1024 pixels and the first frame. Comparisons do not consume downloads and expire with the job. Missing previews return <code>409</code> while the converted file remains downloadable.</p>
+</section>
 <section id="jobs" aria-labelledby="jobs-title">
 <h2 id="jobs-title">Job status and cancellation</h2>
 <p>Status is one of <code>queued</code>, <code>processing</code>, <code>completed</code>, <code>failed</code> or <code>cancelled</code>. <code>progress</code> ranges from 0 to 100; it is not an ETA. A conversion can fail after acceptance, with an HTTP 200 status response reporting <code>status: "failed"</code> and an <code>error</code> message.</p>
 <p>Status responses also include <code>id</code>, <code>operation</code>, <code>result_name</code>, <code>batch_results</code>, <code>created</code>, <code>updated</code> and <code>expires</code>. Timestamps are Unix seconds, possibly fractional. <code>result_name</code> and <code>error</code> can be <code>null</code>.</p>
 <div class="code-block"><pre><code data-api-example>curl -X DELETE http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID</code></pre></div>
-<p>Cancellation returns only the current <code>status</code>. Finished jobs keep their state. Completion can race with cancellation, so use the returned value. There is no resume endpoint.</p>
+<p>Cancellation returns only the current <code>status</code>. Finished jobs keep their state. Completion can race with cancellation, so use the returned value. Conversion execution cannot resume; interrupted file uploads can resume through the upload endpoints.</p>
 </section>
 <section id="batches" aria-labelledby="batches-title">
 <h2 id="batches-title">Batches, partial results and retry</h2>
@@ -147,7 +163,7 @@ curl -fOJ http://127.0.0.1:8000/api/v1/jobs/YOUR_JOB_ID/result</code></pre></div
 <tr><td>500</td><td>Unexpected server failure.</td></tr>
 </tbody></table></div>
 <p>IP-limit errors use <code>rate_limit_exceeded</code>. Other handled errors currently use <code>invalid_request</code>, including queue and server failures; branch on HTTP status. Unmatched routes, unsupported methods and proxy errors can return non-JSON bodies.</p>
-<p>Do not automatically replay conversion submissions after a network failure. The first request may already have created a job; the API has no idempotency-key support.</p>
+<p>Do not automatically replay direct multipart submissions after a network failure: the first request may already have created a job. Staged JSON submissions safely return the original job when retried with the same upload IDs and settings.</p>
 </section>
 <section id="rate-limits" aria-labelledby="rate-limits-title">
 <h2 id="rate-limits-title">Rate limits</h2>

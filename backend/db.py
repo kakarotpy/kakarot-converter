@@ -15,11 +15,17 @@ def init_db():
     with connect() as db:
         db.execute('''CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, status TEXT NOT NULL, operation TEXT NOT NULL, files TEXT NOT NULL, options TEXT NOT NULL, result_name TEXT, result_path TEXT, error TEXT, progress INTEGER DEFAULT 0, created REAL NOT NULL, updated REAL NOT NULL, expires REAL NOT NULL)''')
         db.execute('CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status)')
+        db.execute('''CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, offset INTEGER NOT NULL DEFAULT 0, chunks TEXT NOT NULL DEFAULT '[]', expires REAL NOT NULL, job_id TEXT, submission TEXT)''')
+        db.execute('CREATE INDEX IF NOT EXISTS uploads_expires ON uploads(expires)')
 
-def create_job(job_id, operation, files, options, expires):
+def create_job(job_id, operation, files, options, expires, connection=None):
     now = time.time()
+    values = (job_id,'queued',operation,json.dumps(files),json.dumps(options),now,now,expires)
+    if connection is not None:
+        connection.execute('INSERT INTO jobs(id,status,operation,files,options,created,updated,expires) VALUES(?,?,?,?,?,?,?,?)', values)
+        return
     with _lock, connect() as db:
-        db.execute('INSERT INTO jobs(id,status,operation,files,options,created,updated,expires) VALUES(?,?,?,?,?,?,?,?)', (job_id,'queued',operation,json.dumps(files),json.dumps(options),now,now,expires))
+        db.execute('INSERT INTO jobs(id,status,operation,files,options,created,updated,expires) VALUES(?,?,?,?,?,?,?,?)', values)
 
 def get_job(job_id):
     with connect() as db:

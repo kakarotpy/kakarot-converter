@@ -18,6 +18,8 @@ from converters.engines import ConversionError, run_conversion
 from converters.extended import detect_format, executable_available, inspect_metadata, public_registry
 from converters.extended import ExtendedError
 from .isolation import WorkerError, convert_isolated, inspect_isolated
+from .isolation import compare_isolated
+from . import uploads
 
 ROOT = Path(__file__).resolve().parent.parent
 app = Flask(__name__, static_folder=str(ROOT / 'frontend' / 'static'), static_url_path='/static')
@@ -89,6 +91,17 @@ def serialize_job(job):
     if not job: return None
     return {'id':job['id'],'status':job['status'],'operation':job['operation'],'progress':job['progress'],'result_name':job['result_name'],'error':job['error'],'batch_results':job['options'].get('_batch_results',[]),'created':job['created'],'updated':job['updated'],'expires':job['expires']}
 
+def save_comparison(job_id, index, before, after):
+    try:
+        comparison = compare_isolated(before, after)
+        encoded = json.dumps(comparison).encode('utf-8')
+        from .storage import STORAGE_LOCK, TOTAL_STORAGE_BYTES, storage_usage
+        with STORAGE_LOCK:
+            if storage_usage() + len(encoded) <= TOTAL_STORAGE_BYTES:
+                result_path(job_id, f'preview-{index}.json').write_bytes(encoded)
+    except (WorkerError, OSError, ValueError):
+        pass
+
 def process_job(job_id):
     job=get_job(job_id)
     if not job or job['status'] != 'queued': return
@@ -112,6 +125,8 @@ def process_job(job_id):
                     item_options=dict(options, **options.get('per_file',{}).get(str(index-1),{}))
                     output=convert_isolated([path],operation,item_options.get('output_format'),item_options,subjob_id,[name],[file_format],lambda: get_job(job_id)['status']!='processing')
                     outputs.append(output)
+                    if operation == 'image_convert':
+                        save_comparison(job_id, index - 1, path, output)
                     batch_results.append({'index':index-1,'name':safe_name(name),'status':'completed','result_name':output.name})
                 except (ConversionError,WorkerError):
                     remove_job_results(subjob_id)
@@ -136,6 +151,8 @@ def process_job(job_id):
         else:
             update_job(job_id,progress=20,expected_status='processing')
             destination=convert_isolated(paths,operation,options.get('output_format'),options,job_id,names,formats,lambda: get_job(job_id)['status']!='processing')
+            if operation == 'image_convert':
+                save_comparison(job_id, 0, paths[0], destination)
         if not update_job(job_id,status='completed',progress=100,result_name=destination.name,result_path=str(destination),expected_status='processing'):
             destination.unlink(missing_ok=True)
     except (ConversionError,WorkerError) as exc:
@@ -163,6 +180,12 @@ def inspect_saved_file(entry):
     detected,mime,signature=(inspected[key] for key in ('format','mime','signature'))
     entry.update({'format':detected,'mime':mime,'signature':signature})
     return detected
+
+def inspection_response(saved):
+    inspected = inspect_isolated(saved['path'], saved['name'])
+    detected, mime, signature = (inspected[key] for key in ('format', 'mime', 'signature'))
+    tools_for_format = [dict(tool, outputs=outputs_for(tool, detected)) for tool in TOOLS if outputs_for(tool, detected)]
+    return jsonify({'name': saved['name'], 'size': saved['size'], 'format': detected, 'mime': mime, 'signature': signature, 'metadata': inspected['metadata'], 'conversions': [{key: tool.get(key, []) for key in ('id', 'operation', 'name', 'category', 'description', 'outputs', 'options')} for tool in tools_for_format]})
 
 def validate_conversion(operation, options, entries):
     tool=TOOL_BY_OPERATION.get(operation)
@@ -204,6 +227,9 @@ def headers(response):
 
 @app.errorhandler(RequestEntityTooLarge)
 def too_large(_): return json_error('Request exceeds the configured upload limit',413)
+
+@app.errorhandler(uploads.UploadError)
+def upload_error(error): return json_error(str(error), error.status)
 
 @app.errorhandler(Exception)
 def server_error(error):
@@ -281,11 +307,7 @@ def inspect_file():
     saved=None
     try:
         saved=save_upload(item.stream,item.filename)
-        inspected=inspect_isolated(saved['path'],saved['name'])
-        detected,mime,signature=(inspected[key] for key in ('format','mime','signature'))
-        metadata=inspected['metadata']
-        tools_for_format=[dict(tool,outputs=outputs_for(tool,detected)) for tool in TOOLS if outputs_for(tool,detected)]
-        return jsonify({'name':saved['name'],'size':saved['size'],'format':detected,'mime':mime,'signature':signature,'metadata':metadata,'conversions':[{'id':tool['id'],'operation':tool['operation'],'name':tool['name'],'category':tool['category'],'description':tool['description'],'outputs':tool['outputs'],'options':tool.get('options',[])} for tool in tools_for_format]})
+        return inspection_response(saved)
     except ValueError as exc:
         return json_error(str(exc),413)
     except WorkerError as exc:
@@ -309,15 +331,85 @@ def upload():
         return json_error(str(exc),413)
     return jsonify({'files':[{'id':entry['id'],'name':entry['name'],'size':entry['size'],'signature':entry['signature'],'mime':entry['mime']} for entry in saved]})
 
+@app.post('/api/v1/uploads')
+def begin_upload():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict): return json_error('Provide a JSON file name and size')
+    return jsonify(uploads.create(body.get('name'), body.get('size'))), 201
+
+@app.get('/api/v1/uploads/<upload_id>')
+def upload_status(upload_id):
+    return jsonify(uploads.status(upload_id))
+
+@app.patch('/api/v1/uploads/<upload_id>')
+def upload_chunk(upload_id):
+    raw_offset = request.headers.get('Upload-Offset', '')
+    if not raw_offset.isascii() or not raw_offset.isdigit(): return json_error('Provide an integer Upload-Offset')
+    if request.content_length is not None and request.content_length > uploads.CHUNK_BYTES:
+        return json_error('Chunk exceeds 32 MiB', 413)
+    if request.mimetype != 'application/octet-stream': return json_error('Send chunks as application/octet-stream')
+    body = request.stream.read(uploads.CHUNK_BYTES + 1)
+    return jsonify(uploads.append(upload_id, int(raw_offset), request.headers.get('Upload-Checksum'), body))
+
+@app.delete('/api/v1/uploads/<upload_id>')
+def discard_upload(upload_id):
+    uploads.discard(upload_id)
+    return jsonify({'status': 'deleted'})
+
+@app.post('/api/v1/uploads/<upload_id>/inspect')
+def inspect_upload(upload_id):
+    try:
+        return inspection_response(uploads.entries([upload_id])[0])
+    except WorkerError as exc:
+        return json_error(str(exc))
+
+def convert_uploaded(body, operation, options):
+    upload_ids = uploads.identifiers(body.get('upload_ids'))
+    key = uploads.submission_key(upload_ids, operation, options)
+    existing = uploads.replay(upload_ids, key)
+    if existing:
+        return jsonify({'job_id': existing, 'status': get_job(existing)['status']}), 202
+    try:
+        saved = uploads.entries(upload_ids)
+        validate_conversion(operation, options, saved)
+    except (ValueError, ExtendedError, WorkerError) as exc:
+        existing = uploads.replay(upload_ids, key)
+        if existing:
+            return jsonify({'job_id': existing, 'status': get_job(existing)['status']}), 202
+        if isinstance(exc, uploads.UploadError): raise
+        return json_error(str(exc))
+    if not queue_slots.acquire(blocking=False):
+        return json_error('Conversion queue is full; retry after an active job finishes', 429)
+    try:
+        job_id, created = uploads.submit(upload_ids, key, operation, options, saved)
+        if created:
+            try:
+                future = executor.submit(process_job, job_id)
+            except Exception:
+                update_job(job_id, status='failed', progress=100, error='The conversion worker could not be started')
+                raise
+            future.add_done_callback(lambda _: queue_slots.release())
+        else:
+            queue_slots.release()
+    except Exception:
+        queue_slots.release()
+        raise
+    return jsonify({'job_id': job_id, 'status': get_job(job_id)['status']}), 202
+
 @app.post('/api/v1/convert')
 def convert():
-    try: options=parse_options()
+    body = request.get_json(silent=True) if request.is_json else None
+    if request.is_json and not isinstance(body, dict): return json_error('Provide a JSON object')
+    try:
+        options = body.get('options', {}) if body is not None else parse_options()
+        if not isinstance(options, dict): raise ValueError('options must be a JSON object')
     except ValueError as exc: return json_error(str(exc))
     options={key:value for key,value in options.items() if not key.startswith('_')}
     per_file=options.get('per_file',{})
     if not isinstance(per_file,dict) or any(not str(key).isdigit() or not isinstance(value,dict) or any(k.startswith('_') for k in value) for key,value in per_file.items()): return json_error('per_file must map file indices to option objects')
-    operation=request.form.get('operation') or options.get('operation')
-    if operation not in OPERATIONS: return json_error('Unsupported conversion operation')
+    operation=(body.get('operation') if body is not None else request.form.get('operation')) or options.get('operation')
+    if not isinstance(operation, str) or operation not in OPERATIONS: return json_error('Unsupported conversion operation')
+    if body is not None: return convert_uploaded(body, operation, options)
     files=request.files.getlist('files')
     if len(files)>MAX_BATCH_FILES: return json_error(f'At most {MAX_BATCH_FILES} files may be uploaded at once')
     saved=[]
@@ -378,6 +470,20 @@ def batch_result(job_id,index):
     path=RESULT_DIR / safe_name(item['result_name'])
     if not path.is_file(): return json_error('Result expired',410)
     return send_file(path,as_attachment=True,download_name=path.name,max_age=0)
+
+@app.get('/api/v1/jobs/<job_id>/preview')
+def image_preview(job_id):
+    job = get_job(job_id)
+    if not job: return json_error('Job not found', 404)
+    if job['expires'] < time.time(): return json_error('Preview expired', 410)
+    raw_index = request.args.get('index', '0')
+    if not raw_index.isascii() or not raw_index.isdigit(): return json_error('Choose a valid file index')
+    index = int(raw_index)
+    if job['operation'] != 'image_convert' or index >= len(job['files']):
+        return json_error('Image comparison is unavailable for this file', 409)
+    path = result_path(job_id, f'preview-{index}.json')
+    if not path.is_file(): return json_error('Image comparison is unavailable for this file', 409)
+    return send_file(path, mimetype='application/json', max_age=0)
 
 @app.delete('/api/v1/jobs/<job_id>')
 def cancel(job_id):

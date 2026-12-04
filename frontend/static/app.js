@@ -1,4 +1,4 @@
-const state = {tools: [], selected: null, files: [], activeFiles: [], failedFiles: [], detections: [], job: null, batchFailures: [], request: 0, busy: false};
+const state = {tools: [], selected: null, files: [], activeFiles: [], failedFiles: [], detections: [], job: null, batchFailures: [], request: 0, busy: false, stagedIds: [], transfer: 0, uploadPaused: false, options: {}, recalled: null, previewRequest: 0};
 const $ = selector => document.querySelector(selector);
 const safeText = value => String(value).replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
 const formatBytes = value => value < 1024 ? `${value} B` : value < 1048576 ? `${(value / 1024).toFixed(1)} KB` : `${(value / 1048576).toFixed(2)} MB`;
@@ -19,6 +19,7 @@ function setWorking(busy) {
   $('#tool-select').disabled = busy || !matchingTools().length;
   document.querySelectorAll('#options input, #options select').forEach(input => { input.disabled = busy; });
   $('#convert-button').disabled = busy || !state.files.length || !state.selected;
+  renderHistory();
 }
 
 async function loadTools() {
@@ -29,6 +30,7 @@ async function loadTools() {
     state.tools = (data.tools || []).filter(tool => tool.available);
     renderSelect();
     renderToolList();
+    renderHistory();
     if (state.detections.length) renderDetection();
   } catch {
     $('#job-message').textContent = 'The conversion directory could not be loaded. Reload the page to try again.';
@@ -47,7 +49,7 @@ function renderSelect() {
   const matching = matchingTools();
   const prompt = !state.files.length ? 'Choose files to see compatible tools' : matching.length ? `Choose from ${matching.length} compatible tool${matching.length === 1 ? '' : 's'}` : 'No available tool accepts these files';
   select.innerHTML = `<option value="">${prompt}</option>`;
-  select.disabled = !matching.length;
+  select.disabled = state.busy || !matching.length;
   for (const tool of matching) {
     const option = document.createElement('option');
     option.value = tool.operation;
@@ -56,7 +58,8 @@ function renderSelect() {
   }
   const requested = new URLSearchParams(location.search).get('tool');
   const remembered = readPreference('kakarot-last-tool');
-  const preferred = matching.find(tool => tool.operation === requested)
+  const preferred = matching.find(tool => tool.operation === state.recalled?.operation)
+    || matching.find(tool => tool.operation === requested)
     || matching.find(tool => tool.operation === state.selected?.operation)
     || matching.find(tool => tool.operation === remembered)
     || (matching.length === 1 ? matching[0] : null);
@@ -129,6 +132,15 @@ function renderOptions() {
     markup += state.files.map((file, index) => `<div class="field"><label for="file-output-${index}">${safeText(file.name)} output</label><select id="file-output-${index}" data-file-index="${index}"><option value="">Use common output</option>${tool.outputs.map(format => `<option value="${safeText(format)}">${safeText(format).toUpperCase()}</option>`).join('')}</select></div>`).join('');
   }
   holder.innerHTML = markup;
+  if (state.recalled?.operation === op) {
+    document.querySelectorAll('#options [name]').forEach(input => {
+      const value = state.recalled.options[input.name];
+      if (value === undefined) return;
+      if (input.name === 'output_format' && !tool.outputs.includes(value)) return;
+      if (input.type === 'checkbox') input.checked = Boolean(value);
+      else if (input.tagName !== 'SELECT' || Array.from(input.options).some(option => option.value === String(value))) input.value = String(value);
+    });
+  }
 }
 
 function renderFiles() {
@@ -179,6 +191,12 @@ function setFiles(files) {
   state.failedFiles = [];
   state.activeFiles = [];
   state.job = null;
+  state.stagedIds = [];
+  state.resumeConversion = null;
+  state.previewRequest++;
+  $('#image-comparison').hidden = true;
+  $('#comparison-content').hidden = true;
+  $('#upload-progress').hidden = true;
   renderFiles();
   renderDetection();
   $('#progress-wrap').hidden = true;
@@ -195,8 +213,23 @@ function setFiles(files) {
 
 async function detectFiles() {
   const request = state.request;
+  const resumable = window.KakarotTransfers?.needed(state.files);
+  let controls;
   try {
-    const detections = await Promise.all(state.files.map(async file => {
+    let detections;
+    if (resumable) {
+      setWorking(true);
+      controls = transferControls();
+      state.stagedIds = await window.KakarotTransfers.prepare(state.files, controls);
+      if (!controls.active()) throw new Error('Upload paused');
+      $('#pause-upload').hidden = true;
+      $('#upload-status').textContent = 'Upload complete. Checking file contents…';
+      detections = [];
+      for (const id of state.stagedIds) detections.push(await window.KakarotTransfers.inspect(id, controls));
+      if (!controls.active()) throw new Error('Upload paused');
+      $('#upload-status').textContent = 'Upload complete';
+      setWorking(false);
+    } else detections = await Promise.all(state.files.map(async file => {
       const data = new FormData();
       data.append('file', file);
       const response = await window.KakarotUI.apiFetch('/api/v1/inspect', {method: 'POST', body: data}, {active: () => request === state.request, onWait: seconds => { $('#job-message').textContent = `API limit reached. Continuing file inspection in ${seconds} seconds…`; }});
@@ -211,6 +244,10 @@ async function detectFiles() {
     $('#job-message').textContent = matchingTools().length ? '' : 'No available conversion accepts every selected file.';
   } catch (error) {
     if (request !== state.request) return;
+    if (resumable) {
+      if (controls?.token !== state.transfer) return;
+      pauseTransfer(error.message);
+    }
     $('#job-message').textContent = error.message;
     $('#tool-select').innerHTML = '<option value="">File inspection failed</option>';
     $('#tool-select').disabled = true;
@@ -246,16 +283,37 @@ async function startJob(retryOnly = false) {
   state.job = null;
   state.activeFiles = files;
   state.batchFailures = [];
+  state.options = options;
+  state.previewRequest++;
+  $('#image-comparison').hidden = true;
+  $('#comparison-content').hidden = true;
   setWorking(true);
   $('#retry-button').hidden = true;
   $('#progress-wrap').hidden = true;
   $('#job-message').textContent = 'Uploading files…';
-  const form = new FormData();
-  files.forEach(file => form.append('files', file));
-  form.append('operation', state.selected.operation);
-  form.append('options', JSON.stringify(options));
+  let transferring = false;
   try {
-    const response = await window.KakarotUI.apiFetch('/api/v1/convert', {method: 'POST', body: form}, {onWait: seconds => { $('#job-message').textContent = `API limit reached. Submitting in ${seconds} seconds…`; }});
+    let settings;
+    if (window.KakarotTransfers?.needed(files)) {
+      transferring = true;
+      state.resumeConversion = () => startJob(retryOnly);
+      const controls = transferControls();
+      const ids = !retryOnly && state.stagedIds.length === files.length ? state.stagedIds : await window.KakarotTransfers.prepare(files, controls);
+      if (!controls.active()) throw new Error('Upload paused');
+      if (!retryOnly) state.stagedIds = ids;
+      $('#pause-upload').hidden = true;
+      $('#upload-status').textContent = 'Upload complete';
+      transferring = false;
+      state.resumeConversion = null;
+      settings = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({upload_ids: ids, operation: state.selected.operation, options})};
+    } else {
+      const form = new FormData();
+      files.forEach(file => form.append('files', file));
+      form.append('operation', state.selected.operation);
+      form.append('options', JSON.stringify(options));
+      settings = {method: 'POST', body: form};
+    }
+    const response = await window.KakarotUI.apiFetch('/api/v1/convert', settings, {onWait: seconds => { $('#job-message').textContent = `API limit reached. Submitting in ${seconds} seconds…`; }});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || 'Upload failed');
     state.job = data.job_id;
@@ -271,6 +329,7 @@ async function startJob(retryOnly = false) {
     renderBatchResults([]);
     pollJob();
   } catch (error) {
+    if (transferring) pauseTransfer(error.message);
     $('#job-message').textContent = error.message;
     setWorking(false);
     $('#retry-button').hidden = !state.failedFiles.length;
@@ -306,6 +365,10 @@ async function pollJob() {
       $('#retry-button').hidden = !state.batchFailures.length;
       $('#job-message').textContent = state.batchFailures.length ? `${data.batch_results.length - state.batchFailures.length} file${data.batch_results.length - state.batchFailures.length === 1 ? '' : 's'} converted; ${state.batchFailures.length} failed.` : 'Ready to download.';
       setWorking(false);
+      window.KakarotTransfers?.forget(state.activeFiles);
+      state.stagedIds = [];
+      recordHistory(data);
+      offerComparison(data);
       if (state.selected) {
         try {
           localStorage.setItem('kakarot-last-tool', state.selected.operation);
@@ -318,6 +381,8 @@ async function pollJob() {
       $('#retry-button').hidden = !state.batchFailures.length;
       $('#cancel-button').hidden = true;
       setWorking(false);
+      window.KakarotTransfers?.forget(state.activeFiles);
+      state.stagedIds = [];
       return;
     }
     $('#job-message').textContent = '';
@@ -375,11 +440,173 @@ async function cancelJob() {
       $('.progress-track').setAttribute('aria-valuenow', '100');
       setWorking(false);
       state.job = null;
+      window.KakarotTransfers?.forget(state.activeFiles);
+      state.stagedIds = [];
     }
   } catch (error) {
     $('#job-message').textContent = error.message;
     cancel.disabled = false;
   }
+}
+
+function transferControls() {
+  state.uploadPaused = false;
+  const token = ++state.transfer;
+  $('#upload-progress').hidden = false;
+  $('#pause-upload').hidden = false;
+  $('#pause-upload').disabled = false;
+  $('#resume-upload').hidden = true;
+  $('#discard-upload').hidden = true;
+  return {
+    token,
+    active: () => token === state.transfer && !state.uploadPaused,
+    message: message => { if (token === state.transfer) $('#upload-status').textContent = message; },
+    progress: (received, total) => {
+      const percent = total ? Math.floor(received / total * 100) : 100;
+      $('#upload-percent').textContent = `${percent}%`;
+      $('#upload-meter').value = percent;
+    }
+  };
+}
+
+function pauseTransfer(message) {
+  setWorking(false);
+  $('#pause-upload').hidden = true;
+  $('#resume-upload').hidden = false;
+  $('#discard-upload').hidden = false;
+  $('#upload-status').textContent = state.uploadPaused ? 'Upload paused. Confirmed chunks are saved.' : `${message} Choose Resume upload to retry from the confirmed offset.`;
+}
+
+function privateSettings(options) {
+  const result = {};
+  const numeric = ['quality', 'width', 'height', 'offset_ms', 'degrees', 'rotate', 'size', 'max_error', 'count', 'angle'];
+  const choices = {line_ending: ['lf', 'crlf', 'cr'], flip: ['horizontal', 'vertical'], space: ['hex', 'rgb', 'rgba', 'hsl', 'hsla', 'hsv', 'cmyk', 'lab']};
+  for (const [name, value] of Object.entries(options || {})) {
+    if (numeric.includes(name) && /^-?\d+(\.\d+)?$/.test(String(value)) && String(value).length < 16) result[name] = String(value);
+    if (name === 'output_format' && /^[a-z0-9]{1,12}$/.test(value)) result[name] = value;
+    if (name === 'background' && /^#[a-fA-F0-9]{6}$/.test(value)) result[name] = value;
+    if (name === 'remove_metadata' && typeof value === 'boolean') result[name] = value;
+    if (choices[name]?.includes(value)) result[name] = value;
+  }
+  return result;
+}
+
+function readHistory() {
+  if (readPreference('kakarot-history-enabled') !== 'true') return [];
+  try {
+    const saved = readPreference('kakarot-history-v1');
+    if (!saved) return [];
+    const value = JSON.parse(saved);
+    if (!Array.isArray(value)) return [];
+    const items = value.filter(item => item && typeof item.operation === 'string' && /^[a-z0-9:_-]{1,100}$/.test(item.operation) && Number.isFinite(item.created) && item.created > Date.now() - 30 * 86400000 && item.created <= Date.now())
+      .slice(0, 20).map(item => ({operation: item.operation, created: item.created, options: privateSettings(item.options)}));
+    localStorage.setItem('kakarot-history-v1', JSON.stringify(items));
+    return items;
+  } catch { return []; }
+}
+
+function recordHistory() {
+  if (readPreference('kakarot-history-enabled') !== 'true' || !state.selected) return;
+  const entry = {operation: state.selected.operation, created: Date.now(), options: privateSettings(state.options)};
+  try {
+    localStorage.setItem('kakarot-history-v1', JSON.stringify([entry, ...readHistory()].slice(0, 20)));
+  } catch { $('#history-message').textContent = 'Browser storage is full. These settings could not be saved.'; }
+  renderHistory();
+}
+
+function recallSettings(entry) {
+  if (state.busy) return;
+  const tool = state.tools.find(item => item.operation === entry.operation);
+  if (!tool) return;
+  state.recalled = {operation: entry.operation, options: privateSettings(entry.options)};
+  if (state.files.length && !matchingTools().some(item => item.operation === entry.operation)) {
+    $('#history-message').textContent = 'Choose compatible files to use these settings.';
+    return;
+  }
+  state.selected = tool;
+  renderSelect();
+  $('#history-message').textContent = state.files.length ? 'Saved settings applied. Review them before converting.' : 'Choose files to use these settings.';
+}
+
+function renderHistory() {
+  const items = readHistory();
+  const list = $('#history-list');
+  list.replaceChildren();
+  $('#clear-history').hidden = !items.length;
+  for (const item of items) {
+    const tool = state.tools.find(tool => tool.operation === item.operation);
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    const label = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = tool?.name || 'Unavailable conversion';
+    const details = document.createElement('small');
+    const target = item.options.output_format ? ` · ${item.options.output_format.toUpperCase()}` : '';
+    details.textContent = `${new Date(item.created).toLocaleDateString()}${target}`;
+    label.append(title, details);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'text-link';
+    button.textContent = tool ? 'Use settings' : 'Unavailable';
+    button.disabled = !tool || state.busy;
+    button.addEventListener('click', () => recallSettings(item));
+    row.append(label, button);
+    list.append(row);
+  }
+}
+
+function offerComparison(data) {
+  if (state.selected?.operation !== 'image_convert') return;
+  const items = data.batch_results?.length ? data.batch_results.filter(item => item.status === 'completed') : [{index: 0, name: state.activeFiles[0]?.name || 'Converted image'}];
+  if (!items.length) return;
+  const select = $('#comparison-file');
+  select.replaceChildren();
+  for (const item of items) {
+    const option = document.createElement('option');
+    option.value = String(item.index);
+    option.textContent = item.name;
+    select.append(option);
+  }
+  select.value = String(items[0].index);
+  $('#comparison-file-field').hidden = items.length === 1;
+  $('#image-comparison').hidden = false;
+  $('#load-comparison').hidden = false;
+  $('#load-comparison').disabled = false;
+  $('#comparison-message').textContent = '';
+}
+
+async function loadComparison() {
+  if (!state.job) return;
+  const job = state.job;
+  const request = ++state.previewRequest;
+  const index = $('#comparison-file').value || '0';
+  const active = () => request === state.previewRequest && job === state.job;
+  $('#load-comparison').disabled = true;
+  $('#comparison-message').textContent = 'Loading image comparison…';
+  $('#comparison-content').hidden = true;
+  try {
+    const response = await window.KakarotUI.apiFetch(`/api/v1/jobs/${job}/preview?index=${encodeURIComponent(index)}`, {}, {active, onWait: seconds => { if (active()) $('#comparison-message').textContent = `API limit reached. Loading in ${seconds} seconds…`; }});
+    const data = await response.json();
+    if (!active()) return;
+    if (!response.ok) throw new Error(data.error?.message || 'Image comparison is unavailable');
+    for (const label of ['before', 'after']) {
+      const item = data[label];
+      if (!item || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(item.image)) throw new Error('Invalid image preview');
+      const image = $(`#comparison-${label}`);
+      image.src = item.image;
+      image.width = item.preview_width;
+      image.height = item.preview_height;
+      $(`#comparison-${label}-facts`).textContent = `${item.format} · ${item.width} × ${item.height} · ${formatBytes(item.size)}${item.frames > 1 ? ` · ${item.frames} frames` : ''}`;
+    }
+    const difference = data.after.size - data.before.size;
+    const change = data.before.size ? Math.abs(difference) / data.before.size * 100 : 0;
+    $('#comparison-change').textContent = difference === 0 ? 'File size unchanged.' : `${formatBytes(Math.abs(difference))} ${difference < 0 ? 'smaller' : 'larger'} (${change.toFixed(1)}%).`;
+    $('#comparison-content').hidden = false;
+    $('#load-comparison').hidden = true;
+    $('#comparison-message').textContent = '';
+  } catch (error) {
+    if (active()) $('#comparison-message').textContent = `${error.message}. The converted file can still be downloaded.`;
+  } finally { if (active()) $('#load-comparison').disabled = false; }
 }
 
 function activateTab(tab, focus = false) {
@@ -398,7 +625,9 @@ function setup() {
   const select = $('#tool-select');
   const input = $('#file-input');
   const drop = $('#drop-zone');
+  $('#upload-hint').textContent = window.KakarotTransfers?.supported() ? 'Add one file or a batch. Uploads from 8 MiB support pause and resume.' : 'Add one file or a batch. Use HTTPS to enable resumable large uploads.';
   select.addEventListener('change', () => {
+    state.recalled = null;
     state.selected = matchingTools().find(tool => tool.operation === select.value) || null;
     renderOptions();
     $('#convert-button').disabled = !state.files.length || !state.selected;
@@ -427,6 +656,65 @@ function setup() {
   $('#convert-button').addEventListener('click', () => startJob());
   $('#retry-button').addEventListener('click', () => startJob(true));
   $('#cancel-button').addEventListener('click', cancelJob);
+  $('#pause-upload').addEventListener('click', () => {
+    state.uploadPaused = true;
+    $('#upload-status').textContent = 'Pausing after the current request…';
+    $('#pause-upload').disabled = true;
+  });
+  $('#resume-upload').addEventListener('click', () => {
+    if (state.resumeConversion) {
+      state.resumeConversion();
+      return;
+    }
+    state.stagedIds = [];
+    detectFiles();
+  });
+  $('#discard-upload').addEventListener('click', async () => {
+    setWorking(true);
+    $('#resume-upload').disabled = true;
+    $('#discard-upload').disabled = true;
+    try {
+      const controls = {active: () => true, message: message => { $('#upload-status').textContent = message; }};
+      await window.KakarotTransfers.discard(state.files, controls);
+      state.stagedIds = [];
+      $('#upload-progress').hidden = true;
+      $('#job-message').textContent = 'Upload discarded. Choose files to start again.';
+    } catch (error) { $('#upload-status').textContent = error.message; }
+    finally {
+      setWorking(false);
+      $('#resume-upload').disabled = false;
+      $('#discard-upload').disabled = false;
+    }
+  });
+  $('#load-comparison').addEventListener('click', loadComparison);
+  $('#comparison-file').addEventListener('change', () => {
+    state.previewRequest++;
+    $('#comparison-content').hidden = true;
+    $('#load-comparison').hidden = false;
+    $('#load-comparison').disabled = false;
+    $('#comparison-message').textContent = '';
+  });
+  $('#remember-history').checked = readPreference('kakarot-history-enabled') === 'true';
+  $('#remember-history').addEventListener('change', () => {
+    try {
+      localStorage.setItem('kakarot-history-enabled', String($('#remember-history').checked));
+      if (!$('#remember-history').checked) localStorage.removeItem('kakarot-history-v1');
+      $('#history-message').textContent = '';
+    } catch {
+      $('#remember-history').checked = false;
+      $('#history-message').textContent = 'Browser storage is unavailable. History is disabled.';
+    }
+    renderHistory();
+  });
+  $('#clear-history').addEventListener('click', () => {
+    try {
+      localStorage.removeItem('kakarot-history-v1');
+      localStorage.removeItem('kakarot-last-tool');
+      $('#history-message').textContent = 'History cleared.';
+    } catch { $('#history-message').textContent = 'Browser storage could not be cleared.'; }
+    state.recalled = null;
+    renderHistory();
+  });
   $('#tool-search').addEventListener('input', event => renderToolList(event.target.value));
   const tabs = [...document.querySelectorAll('.tab')];
   tabs.forEach((tab, index) => {
@@ -445,4 +733,5 @@ function setup() {
   });
 }
 setup();
+renderHistory();
 loadTools();

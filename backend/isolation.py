@@ -119,6 +119,10 @@ def inspect_isolated(path, name, metadata=True):
     return _run({'action': 'inspect', 'files': [str(path)], 'names': [name], 'metadata': metadata}, 'inspection')
 
 
+def compare_isolated(before, after):
+    return _run({'action': 'compare', 'files': [str(before), str(after)]}, 'image-preview')
+
+
 def convert_isolated(files, operation, output_format, options, job_id, names, formats, cancelled=None):
     from converters.extended import BY_ID
     item = BY_ID.get(operation.removeprefix('extended:'), {})

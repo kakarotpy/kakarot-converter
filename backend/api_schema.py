@@ -100,6 +100,17 @@ def api_specification(operations, max_files, max_upload_bytes, retention_seconds
             'mime': text, 'signature': text, 'metadata': {'type': 'object', 'additionalProperties': True},
             'conversions': array(object_schema({key: tool_fields[key] for key in ('id', 'operation', 'name', 'category', 'description', 'outputs', 'options')}))
         }),
+        'ResumableUpload': object_schema({
+            'id': text, 'name': text, 'size': integer, 'offset': integer,
+            'expires': {'type': 'number'}, 'job_id': nullable_text,
+            'chunk_bytes': integer, 'complete': {'type': 'boolean'},
+            'chunks': array(object_schema({'offset': integer, 'size': integer, 'sha256': text}))
+        }),
+        'ImageComparison': object_schema({label: object_schema({
+            'width': integer, 'height': integer, 'frames': integer, 'format': text,
+            'size': integer, 'preview_width': integer, 'preview_height': integer,
+            'image': {'type': 'string', 'description': 'Lossless PNG data URL, at most 1024 pixels on each axis. First frame only; metadata is omitted except the color profile.'}
+        }) for label in ('before', 'after')}),
         'Upload': object_schema({'files': array(object_schema({
             'id': text, 'name': text, 'size': integer, 'signature': text, 'mime': text
         }))})
@@ -162,13 +173,13 @@ def api_specification(operations, max_files, max_upload_bytes, retention_seconds
         }},
         '/api/v1/convert': {'post': {
             'operationId': 'createConversion', 'tags': ['Jobs'], 'summary': 'Submit one operation as an asynchronous job',
-            'description': 'Repeat files for a batch. options is serialized JSON text, not a JSON body. Legacy options_json and options.operation aliases are accepted. Combined operations merge inputs; independent batches preserve partial successes. There is no idempotency-key support.',
+            'description': 'Send multipart files, or application/json with completed upload_ids, operation and an options object. The same ordered upload IDs and exact settings return the original job on retry. Reusing IDs with changed settings returns 409. Direct multipart submissions are not idempotent.',
             'requestBody': multipart({
                 'files': files,
                 'operation': {'type': 'string', 'enum': sorted(operations), 'description': 'Available registry operation identifier.'},
                 'options': {'type': 'string', 'default': '{}', 'description': 'JSON-serialized ConversionOptions object. See the ConversionOptions schema and registry documentation.', 'example': '{"output_format":"webp","quality":82}'}
             }, ['files', 'operation']),
-            'responses': responses(202, json_response('Accepted, not yet converted. Use job_id to poll sparingly.', object_schema({'job_id': text, 'status': {'type': 'string', 'const': 'queued'}}), {'job_id': 'YOUR_JOB_ID', 'status': 'queued'}), ['400', '413'])
+            'responses': responses(202, json_response('Accepted, or the original job on resumable-submission replay. Use job_id to poll sparingly.', object_schema({'job_id': text, 'status': status}), {'job_id': 'YOUR_JOB_ID', 'status': 'queued'}), ['400', '404', '409', '410', '413'])
         }},
         '/api/v1/jobs/{job_id}': {
             'get': {
@@ -179,7 +190,7 @@ def api_specification(operations, max_files, max_upload_bytes, retention_seconds
             },
             'delete': {
                 'operationId': 'cancelJob', 'tags': ['Jobs'], 'summary': 'Cancel a queued or processing job',
-                'description': 'Finished jobs keep their state. Returns status only. Completed batch items remain available until cleanup; no resume endpoint exists.',
+                'description': 'Finished jobs keep their state. Returns status only. Completed batch items remain available until cleanup. Conversion execution cannot resume; interrupted uploads use the separate upload endpoints.',
                 'parameters': [job_parameter],
                 'responses': responses(200, json_response('Current status after cancellation attempt.', object_schema({'status': status})), ['404'])
             }
@@ -197,6 +208,48 @@ def api_specification(operations, max_files, max_upload_bytes, retention_seconds
             'responses': responses(200, attachment, ['404', '409', '410'])
         }}
     }
+    paths['/api/v1/convert']['post']['requestBody']['content']['application/json'] = {'schema': object_schema({
+        'upload_ids': {**strings, 'minItems': 1, 'maxItems': max_files, 'uniqueItems': True},
+        'operation': {'type': 'string', 'enum': sorted(operations)},
+        'options': reference('ConversionOptions')
+    }, ['upload_ids', 'operation'])}
+    upload_parameter = {'name': 'upload_id', 'in': 'path', 'required': True, 'description': 'Private resumable upload token. Keep it secret like a job ID.', 'schema': text}
+    paths['/api/v1/uploads'] = {'post': {
+        'operationId': 'beginUpload', 'tags': ['Files'], 'summary': 'Begin a resumable upload',
+        'description': 'Reserves temporary storage up to the file size limit. Expires after the configured retention period from creation; chunks do not extend it.',
+        'requestBody': {'required': True, 'content': {'application/json': {'schema': object_schema({'name': text, 'size': {'type': 'integer', 'minimum': 0, 'maximum': max_upload_bytes}})}}},
+        'responses': responses(201, json_response('Upload token, confirmed offset, chunk limit and expiry.', reference('ResumableUpload')), ['400', '413'])
+    }}
+    paths['/api/v1/uploads/{upload_id}'] = {
+        'get': {
+            'operationId': 'getUpload', 'tags': ['Files'], 'summary': 'Read the confirmed offset and chunk checksums',
+            'parameters': [upload_parameter],
+            'responses': responses(200, json_response('Verify local bytes against these checksums before resuming.', reference('ResumableUpload')), ['404', '410'])
+        },
+        'patch': {
+            'operationId': 'appendUpload', 'tags': ['Files'], 'summary': 'Append one verified chunk',
+            'description': 'At most 32 MiB. Confirmed chunks are committed atomically with their offsets. An exact replay is accepted; conflicting or out-of-order bytes return 409. Every chunk counts toward the IP request limit.',
+            'parameters': [upload_parameter, {'name': 'Upload-Offset', 'in': 'header', 'required': True, 'schema': {'type': 'integer', 'minimum': 0}}, {'name': 'Upload-Checksum', 'in': 'header', 'required': True, 'description': 'Lowercase hexadecimal SHA-256 of this chunk.', 'schema': {'type': 'string', 'pattern': '^[a-f0-9]{64}$'}}],
+            'requestBody': {'required': True, 'content': {'application/octet-stream': {'schema': binary}}},
+            'responses': responses(200, json_response('Updated confirmed offset.', reference('ResumableUpload')), ['400', '404', '409', '410', '413'])
+        },
+        'delete': {
+            'operationId': 'discardUpload', 'tags': ['Files'], 'summary': 'Delete an unfinished or unsubmitted upload',
+            'parameters': [upload_parameter],
+            'responses': responses(200, json_response('Upload deleted.', object_schema({'status': {'type': 'string', 'const': 'deleted'}})), ['404', '409', '410'])
+        }
+    }
+    paths['/api/v1/uploads/{upload_id}/inspect'] = {'post': {
+        'operationId': 'inspectUpload', 'tags': ['Files'], 'summary': 'Inspect a completed staged upload without sending it again',
+        'parameters': [upload_parameter],
+        'responses': responses(200, json_response('Content detection and compatible conversions. File stays staged until submission, deletion or expiry.', reference('Inspection')), ['400', '404', '409', '410'])
+    }}
+    paths['/api/v1/jobs/{job_id}/preview'] = {'get': {
+        'operationId': 'getImageComparison', 'tags': ['Jobs'], 'summary': 'Compare original and converted images',
+        'description': 'Available for successful image_convert items, including batch items. Bounded previews are created in isolated workers. Returns actual file sizes and dimensions. Downloading the aggregate file does not consume previews; they expire with the job.',
+        'parameters': [job_parameter, {'name': 'index', 'in': 'query', 'required': False, 'schema': {'type': 'integer', 'minimum': 0, 'default': 0}}],
+        'responses': responses(200, json_response('Before and after PNG previews and actual file facts.', reference('ImageComparison')), ['400', '404', '409', '410'])
+    }}
     return {
         'openapi': '3.1.0',
         'info': {

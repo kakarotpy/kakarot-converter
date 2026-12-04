@@ -33,6 +33,18 @@ def detect_signature(path):
             return kind
     return 'unknown'
 
+def storage_usage():
+    total = 0
+    for folder in (UPLOAD_DIR, RESULT_DIR, DATA_DIR / 'work'):
+        if not folder.exists():
+            continue
+        for item in folder.rglob('*'):
+            try:
+                if item.is_file(): total += item.stat().st_size
+            except FileNotFoundError:
+                pass
+    return total
+
 def save_upload(stream, original_name, content_length=None):
     if content_length and content_length > MAX_UPLOAD_BYTES:
         raise ValueError('File exceeds the configured upload limit')
@@ -66,11 +78,16 @@ def result_path(job_id, name):
     return RESULT_DIR / f'{job_id}-{safe_name(name)}'
 
 def remove_expired():
+    from .uploads import cleanup
+    from .db import connect
+    cleanup()
+    with connect() as db:
+        staged = {row['id'] for row in db.execute('SELECT id FROM uploads')}
     cutoff = time.time() - RETENTION_SECONDS
     for folder in (UPLOAD_DIR, RESULT_DIR):
         for item in folder.iterdir():
             try:
-                if item.is_file() and item.stat().st_mtime < cutoff:
+                if item.name not in staged and item.is_file() and item.stat().st_mtime < cutoff:
                     item.unlink()
             except OSError:
                 pass
